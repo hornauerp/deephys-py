@@ -200,6 +200,12 @@ def compute_families(ctx: FeatureContext, names: Iterable[str],
     current = ctx
     for fam in resolve_order(names):
         p = fam.params.model_validate(dict(params.get(fam.name, {})))
+        if len(current.unit_ids) == 0 and not fam.filters_units:
+            # e.g. QC rejected every unit: nothing to compute, features stay missing (NaN)
+            empty = pd.DataFrame(index=pd.Index([], name="unit_id", dtype=np.int64))
+            current.results[fam.name] = FamilyResult(
+                unit=empty if "unit" in fam.level else None, extra={"skipped": "no units"})
+            continue
         result = fam.fn(current, p)
         if not isinstance(result, FamilyResult):
             raise TypeError(f"Family {fam.name!r} returned {type(result).__name__}")

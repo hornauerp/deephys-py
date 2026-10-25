@@ -62,3 +62,10 @@ def test_subset_and_sorted_spikes():
     assert list(sub.unit_ids) == [0, 2] and sub.templates_raw[:, 0, 0].tolist() == [0, 4]
     t, u = ctx.sorted_spikes()
     assert np.all(np.diff(t) >= 0) and t.size == 16 and set(u) == {0, 1, 2}
+
+
+def test_families_after_a_filter_that_rejects_all_are_skipped(toy_families):
+    res = compute_families(_ctx(), ["toy_dep", "toy_qc"], {"toy_qc": {"threshold": 100}})
+    assert not res["toy_qc"].mask.any()
+    assert res["toy_rate"].unit.empty and res["toy_rate"].extra["skipped"] == "no units"
+    assert res["toy_dep"].network == {} and res["toy_dep"].unit is None

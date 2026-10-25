@@ -44,6 +44,13 @@ clusters). Segments come from a `segments` metadata column, from `split_window.t
 from `segment_N` folders aligned to the parent sorting by spike times (lengths from the frame
 slices in `spikeinterface_recording.json`), or the whole sorting.
 
+Both commands end with a `features` stage: QC (MATLAB DeePhys's template and spike-train
+criteria, spike-train ones on the whole sorting) and the families `activity`,
+`unit_regularity`, `network_regularity`, `waveform`, `acg` and `bursts` (ISINJoint), written to
+`wells/<well_id>/features/` as `units.parquet`, `network.parquet`, `qc.parquet` and per-piece
+`arrays_*.npz` (ACGs, aligned waveforms). Families and their parameters are set under
+`features:` in the configuration.
+
 Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`) and may set
 `plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
 `analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.

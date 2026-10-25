@@ -61,7 +61,7 @@ def _fake_downstream(monkeypatch, sort_fn=None):
         return lambda ctx: {"stage": name}
 
     monkeypatch.setattr(workflow, "stage_sort", sort_fn or ok("sort"))
-    for name in ("curate", "analyze", "split"):
+    for name in ("curate", "analyze", "split", "features"):
         monkeypatch.setattr(workflow, f"stage_{name}", ok(name))
 
 
@@ -111,15 +111,15 @@ def test_changed_analysis_parameter_reruns_only_downstream(raw_session, tmp_path
             return {}
         return fn
 
-    for name in ("sort", "curate", "analyze", "split"):
+    for name in ("sort", "curate", "analyze", "split", "features"):
         monkeypatch.setattr(workflow, f"stage_{name}", rec(name))
     plans = plan_wells(raw_session, _config())[:1]
     LocalRunner(_config(mode="inline"), tmp_path / "out").run(plans)
-    assert calls == ["sort", "curate", "analyze", "split"]
+    assert calls == ["sort", "curate", "analyze", "split", "features"]
     cfg = resolve_config({"runner": {"mode": "inline", "gpus": []},
                           "analyze": {"highpass_hz": 300.0}})
     LocalRunner(cfg, tmp_path / "out").run(plans)
-    assert calls[4:] == ["analyze"]
+    assert calls[5:] == ["analyze", "features"]
 
 
 def test_out_must_not_be_inside_input(tmp_path):

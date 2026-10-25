@@ -67,7 +67,8 @@ class ExistingConfig(_Strict):
 class FeaturesConfig(_Strict):
     """Feature families to compute and their parameters (validated by each family)."""
 
-    families: tuple[str, ...] = ()
+    families: tuple[str, ...] = ("qc", "activity", "unit_regularity", "network_regularity",
+                                 "waveform", "acg", "bursts")
     params: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
