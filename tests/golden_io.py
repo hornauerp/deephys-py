@@ -54,8 +54,27 @@ def _read_group(g, column_major: bool) -> dict[str, Any]:
     return out
 
 
+def _attr_json(f, name: str, default: str = "{}") -> Any:
+    val = f.attrs.get(name, default)
+    return json.loads(val.decode() if isinstance(val, bytes) else val)
+
+
+def _get_parent(root: dict[str, Any], path: str) -> tuple[dict[str, Any], str]:
+    parts = path.split("/")
+    node = root
+    for p in parts[:-1]:
+        node = node.setdefault(p, {})
+    return node, parts[-1]
+
+
+def _as_list(group: dict[str, Any], n: int) -> list[Any]:
+    return [group.get(str(i)) for i in range(n)]
+
+
 def load_case(function: str, case: str) -> GoldenCase:
+    """Read one case; tables, strings, empty arrays and lists are placed at their paths."""
     import h5py
+    import pandas as pd
 
     path = GOLDEN / function / f"{case}.h5"
     if not path.exists():
@@ -64,11 +83,23 @@ def load_case(function: str, case: str) -> GoldenCase:
         layout = f.attrs.get("layout", b"")
         layout = layout.decode() if isinstance(layout, bytes) else layout
         cm = layout == "matlab-column-major"
-        opts = f.attrs.get("options", "{}")
-        opts = json.loads(opts.decode() if isinstance(opts, bytes) else opts)
-        inputs = _read_group(f["inputs"], cm) if "inputs" in f else {}
-        outputs = _read_group(f["outputs"], cm) if "outputs" in f else {}
-    return GoldenCase(function, case, opts, inputs, outputs)
+        opts = _attr_json(f, "options")
+        root = {g: _read_group(f[g], cm) if g in f else {} for g in ("inputs", "outputs")}
+        extras = {k: _attr_json(f, k) for k in ("tables", "strings", "empty", "lists")}
+    for p, file in extras["tables"].items():
+        parent, leaf = _get_parent(root, p)
+        parent[leaf] = pd.read_parquet(path.parent / file)
+    for p, strings in extras["strings"].items():
+        parent, leaf = _get_parent(root, p)
+        parent[leaf] = strings
+    for p, size in extras["empty"].items():
+        parent, leaf = _get_parent(root, p)
+        parent[leaf] = np.empty(tuple(int(s) for s in size))
+    # Deepest first, so nested lists are converted before their parents.
+    for p, n in sorted(extras["lists"].items(), key=lambda kv: -kv[0].count("/")):
+        parent, leaf = _get_parent(root, p)
+        parent[leaf] = _as_list(parent.get(leaf, {}), int(n))
+    return GoldenCase(function, case, opts, root["inputs"], root["outputs"])
 
 
 def list_cases(function: str) -> list[str]:

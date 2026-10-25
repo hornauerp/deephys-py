@@ -1,0 +1,597 @@
+{
+  "deephys_commit": "b6cf41706e5eef719477ce3efc7a694bb1f9f828",
+  "deephys_describe": "parity-ref-2026-10",
+  "matlab_version": "26.2.0.3386108 (R2026b)",
+  "toolboxes": {
+    "MATLAB": "26.2",
+    "StatisticsAndMachineLearningToolbox": "26.2",
+    "SignalProcessingToolbox": "26.2",
+    "CurveFittingToolbox": "26.2",
+    "EconometricsToolbox": "26.2",
+    "ParallelComputingToolbox": "26.2"
+  },
+  "date": "2026-10-25T18:19:36Z",
+  "n_cases": 116,
+  "cases": [
+    {
+      "function": "CCG",
+      "case": "trio_bin1ms_dur100ms_counts",
+      "file": "CCG/trio_bin1ms_dur100ms_counts.h5"
+    },
+    {
+      "function": "CCG",
+      "case": "trio_bin2ms_dur200ms_rate",
+      "file": "CCG/trio_bin2ms_dur200ms_rate.h5"
+    },
+    {
+      "function": "CCG",
+      "case": "mock_units_bin5ms_dur1s_counts",
+      "file": "CCG/mock_units_bin5ms_dur1s_counts.h5"
+    },
+    {
+      "function": "bz_cch_conv",
+      "case": "gaussian_w10",
+      "file": "bz_cch_conv/gaussian_w10.h5"
+    },
+    {
+      "function": "bz_cch_conv",
+      "case": "gaussian_w5_hf0p5",
+      "file": "bz_cch_conv/gaussian_w5_hf0p5.h5"
+    },
+    {
+      "function": "bz_cch_conv",
+      "case": "rect_w5",
+      "file": "bz_cch_conv/rect_w5.h5"
+    },
+    {
+      "function": "bz_cch_conv",
+      "case": "triang_w5",
+      "file": "bz_cch_conv/triang_w5.h5"
+    },
+    {
+      "function": "bz_cch_conv",
+      "case": "single_column_gaussian_w10",
+      "file": "bz_cch_conv/single_column_gaussian_w10.h5"
+    },
+    {
+      "function": "computeConnectivityCCG",
+      "case": "trio_strict",
+      "file": "computeConnectivityCCG/trio_strict.h5"
+    },
+    {
+      "function": "computeConnectivityCCG",
+      "case": "trio_cellexplorer",
+      "file": "computeConnectivityCCG/trio_cellexplorer.h5"
+    },
+    {
+      "function": "computeConnectivityCCG",
+      "case": "suppressed_pair_strict",
+      "file": "computeConnectivityCCG/suppressed_pair_strict.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "corr_dt50ms",
+      "file": "sttc/corr_dt50ms.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "corr_dt10ms",
+      "file": "sttc/corr_dt10ms.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "indep_dt50ms",
+      "file": "sttc/indep_dt50ms.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "corr_dt2ms",
+      "file": "sttc/corr_dt2ms.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "single_spike_vs_two",
+      "file": "sttc/single_spike_vs_two.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "empty_train_nan",
+      "file": "sttc/empty_train_nan.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "all_pairs_dt50ms",
+      "file": "sttc/all_pairs_dt50ms.h5"
+    },
+    {
+      "function": "sttc",
+      "case": "all_pairs_dt10ms",
+      "file": "sttc/all_pairs_dt10ms.h5"
+    },
+    {
+      "function": "computeActivityFeatures",
+      "case": "default",
+      "file": "computeActivityFeatures/default.h5"
+    },
+    {
+      "function": "computeActivityFeatures",
+      "case": "fano1s_refr2ms_regularity",
+      "file": "computeActivityFeatures/fano1s_refr2ms_regularity.h5"
+    },
+    {
+      "function": "computeRegularity",
+      "case": "rhythmic_train_bin50ms_peaks3",
+      "file": "computeRegularity/rhythmic_train_bin50ms_peaks3.h5"
+    },
+    {
+      "function": "computeRegularity",
+      "case": "rhythmic_train_bin50ms_peaks5",
+      "file": "computeRegularity/rhythmic_train_bin50ms_peaks5.h5"
+    },
+    {
+      "function": "computeRegularity",
+      "case": "poisson_train_bin100ms_peaks3",
+      "file": "computeRegularity/poisson_train_bin100ms_peaks3.h5"
+    },
+    {
+      "function": "computeRegularity",
+      "case": "sine_with_harmonics_bin10ms_peaks3",
+      "file": "computeRegularity/sine_with_harmonics_bin10ms_peaks3.h5"
+    },
+    {
+      "function": "computeWaveformFeatures",
+      "case": "mock_templates_fs20000",
+      "file": "computeWaveformFeatures/mock_templates_fs20000.h5"
+    },
+    {
+      "function": "computeWaveformFeatures",
+      "case": "parametric_fs30000",
+      "file": "computeWaveformFeatures/parametric_fs30000.h5"
+    },
+    {
+      "function": "computeWaveformFeatures",
+      "case": "single_unit_fs10000",
+      "file": "computeWaveformFeatures/single_unit_fs10000.h5"
+    },
+    {
+      "function": "burstShape",
+      "case": "default_level0p25",
+      "file": "burstShape/default_level0p25.h5"
+    },
+    {
+      "function": "burstShape",
+      "case": "level0p5_wide_kernel",
+      "file": "burstShape/level0p5_wide_kernel.h5"
+    },
+    {
+      "function": "burstShape",
+      "case": "narrow_spans_level0p2",
+      "file": "burstShape/narrow_spans_level0p2.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "network",
+      "file": "detectNetworkBursts/network.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "network_defaults_seed3",
+      "file": "detectNetworkBursts/network_defaults_seed3.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "fixed_N_threshold",
+      "file": "detectNetworkBursts/fixed_N_threshold.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "coupling_tonic_10_surrogates",
+      "file": "detectNetworkBursts/coupling_tonic_10_surrogates.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "nested_subbursts",
+      "file": "detectNetworkBursts/nested_subbursts.h5"
+    },
+    {
+      "function": "detectNetworkBursts",
+      "case": "no_network_bursts_control",
+      "file": "detectNetworkBursts/no_network_bursts_control.h5"
+    },
+    {
+      "function": "density_dir",
+      "case": "random_n24",
+      "file": "density_dir/random_n24.h5"
+    },
+    {
+      "function": "density_und",
+      "case": "random_n24",
+      "file": "density_und/random_n24.h5"
+    },
+    {
+      "function": "clustering_coef_bd",
+      "case": "random_n24",
+      "file": "clustering_coef_bd/random_n24.h5"
+    },
+    {
+      "function": "clustering_coef_bu",
+      "case": "random_n24",
+      "file": "clustering_coef_bu/random_n24.h5"
+    },
+    {
+      "function": "clustering_coef_wd",
+      "case": "random_n24",
+      "file": "clustering_coef_wd/random_n24.h5"
+    },
+    {
+      "function": "clustering_coef_wu",
+      "case": "random_n24",
+      "file": "clustering_coef_wu/random_n24.h5"
+    },
+    {
+      "function": "assortativity_bin",
+      "case": "random_n24_directed",
+      "file": "assortativity_bin/random_n24_directed.h5"
+    },
+    {
+      "function": "assortativity_bin",
+      "case": "random_n24_undirected",
+      "file": "assortativity_bin/random_n24_undirected.h5"
+    },
+    {
+      "function": "assortativity_wei",
+      "case": "random_n24_directed",
+      "file": "assortativity_wei/random_n24_directed.h5"
+    },
+    {
+      "function": "assortativity_wei",
+      "case": "random_n24_undirected",
+      "file": "assortativity_wei/random_n24_undirected.h5"
+    },
+    {
+      "function": "rich_club_bd",
+      "case": "random_n24",
+      "file": "rich_club_bd/random_n24.h5"
+    },
+    {
+      "function": "rich_club_bu",
+      "case": "random_n24",
+      "file": "rich_club_bu/random_n24.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "random_n24_global_directed",
+      "file": "efficiency_bin/random_n24_global_directed.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "random_n24_local_directed",
+      "file": "efficiency_bin/random_n24_local_directed.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "random_n24_global_undirected",
+      "file": "efficiency_bin/random_n24_global_undirected.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "random_n24_local_undirected",
+      "file": "efficiency_bin/random_n24_local_undirected.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "random_n24_global_directed",
+      "file": "efficiency_wei/random_n24_global_directed.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "random_n24_global_undirected",
+      "file": "efficiency_wei/random_n24_global_undirected.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "random_n24_local2_undirected",
+      "file": "efficiency_wei/random_n24_local2_undirected.h5"
+    },
+    {
+      "function": "eigenvector_centrality_dir",
+      "case": "random_n24",
+      "file": "eigenvector_centrality_dir/random_n24.h5"
+    },
+    {
+      "function": "eigenvector_centrality_und",
+      "case": "random_n24",
+      "file": "eigenvector_centrality_und/random_n24.h5"
+    },
+    {
+      "function": "betweenness_bin",
+      "case": "random_n24_directed",
+      "file": "betweenness_bin/random_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_bin",
+      "case": "random_n24_undirected",
+      "file": "betweenness_bin/random_n24_undirected.h5"
+    },
+    {
+      "function": "weight_conversion_lengths",
+      "case": "random_n24_directed",
+      "file": "weight_conversion_lengths/random_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_wei",
+      "case": "random_n24_directed",
+      "file": "betweenness_wei/random_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_wei",
+      "case": "random_n24_undirected",
+      "file": "betweenness_wei/random_n24_undirected.h5"
+    },
+    {
+      "function": "strengths_dir",
+      "case": "random_n24",
+      "file": "strengths_dir/random_n24.h5"
+    },
+    {
+      "function": "strengths_und",
+      "case": "random_n24",
+      "file": "strengths_und/random_n24.h5"
+    },
+    {
+      "function": "distance_bin",
+      "case": "random_n24_directed",
+      "file": "distance_bin/random_n24_directed.h5"
+    },
+    {
+      "function": "charpath",
+      "case": "random_n24_finite_only",
+      "file": "charpath/random_n24_finite_only.h5"
+    },
+    {
+      "function": "density_dir",
+      "case": "isolated_node_n24",
+      "file": "density_dir/isolated_node_n24.h5"
+    },
+    {
+      "function": "density_und",
+      "case": "isolated_node_n24",
+      "file": "density_und/isolated_node_n24.h5"
+    },
+    {
+      "function": "clustering_coef_bd",
+      "case": "isolated_node_n24",
+      "file": "clustering_coef_bd/isolated_node_n24.h5"
+    },
+    {
+      "function": "clustering_coef_bu",
+      "case": "isolated_node_n24",
+      "file": "clustering_coef_bu/isolated_node_n24.h5"
+    },
+    {
+      "function": "clustering_coef_wd",
+      "case": "isolated_node_n24",
+      "file": "clustering_coef_wd/isolated_node_n24.h5"
+    },
+    {
+      "function": "clustering_coef_wu",
+      "case": "isolated_node_n24",
+      "file": "clustering_coef_wu/isolated_node_n24.h5"
+    },
+    {
+      "function": "assortativity_bin",
+      "case": "isolated_node_n24_directed",
+      "file": "assortativity_bin/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "assortativity_bin",
+      "case": "isolated_node_n24_undirected",
+      "file": "assortativity_bin/isolated_node_n24_undirected.h5"
+    },
+    {
+      "function": "assortativity_wei",
+      "case": "isolated_node_n24_directed",
+      "file": "assortativity_wei/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "assortativity_wei",
+      "case": "isolated_node_n24_undirected",
+      "file": "assortativity_wei/isolated_node_n24_undirected.h5"
+    },
+    {
+      "function": "rich_club_bd",
+      "case": "isolated_node_n24",
+      "file": "rich_club_bd/isolated_node_n24.h5"
+    },
+    {
+      "function": "rich_club_bu",
+      "case": "isolated_node_n24",
+      "file": "rich_club_bu/isolated_node_n24.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "isolated_node_n24_global_directed",
+      "file": "efficiency_bin/isolated_node_n24_global_directed.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "isolated_node_n24_local_directed",
+      "file": "efficiency_bin/isolated_node_n24_local_directed.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "isolated_node_n24_global_undirected",
+      "file": "efficiency_bin/isolated_node_n24_global_undirected.h5"
+    },
+    {
+      "function": "efficiency_bin",
+      "case": "isolated_node_n24_local_undirected",
+      "file": "efficiency_bin/isolated_node_n24_local_undirected.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "isolated_node_n24_global_directed",
+      "file": "efficiency_wei/isolated_node_n24_global_directed.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "isolated_node_n24_global_undirected",
+      "file": "efficiency_wei/isolated_node_n24_global_undirected.h5"
+    },
+    {
+      "function": "efficiency_wei",
+      "case": "isolated_node_n24_local2_undirected",
+      "file": "efficiency_wei/isolated_node_n24_local2_undirected.h5"
+    },
+    {
+      "function": "eigenvector_centrality_dir",
+      "case": "isolated_node_n24",
+      "file": "eigenvector_centrality_dir/isolated_node_n24.h5"
+    },
+    {
+      "function": "eigenvector_centrality_und",
+      "case": "isolated_node_n24",
+      "file": "eigenvector_centrality_und/isolated_node_n24.h5"
+    },
+    {
+      "function": "betweenness_bin",
+      "case": "isolated_node_n24_directed",
+      "file": "betweenness_bin/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_bin",
+      "case": "isolated_node_n24_undirected",
+      "file": "betweenness_bin/isolated_node_n24_undirected.h5"
+    },
+    {
+      "function": "weight_conversion_lengths",
+      "case": "isolated_node_n24_directed",
+      "file": "weight_conversion_lengths/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_wei",
+      "case": "isolated_node_n24_directed",
+      "file": "betweenness_wei/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "betweenness_wei",
+      "case": "isolated_node_n24_undirected",
+      "file": "betweenness_wei/isolated_node_n24_undirected.h5"
+    },
+    {
+      "function": "strengths_dir",
+      "case": "isolated_node_n24",
+      "file": "strengths_dir/isolated_node_n24.h5"
+    },
+    {
+      "function": "strengths_und",
+      "case": "isolated_node_n24",
+      "file": "strengths_und/isolated_node_n24.h5"
+    },
+    {
+      "function": "distance_bin",
+      "case": "isolated_node_n24_directed",
+      "file": "distance_bin/isolated_node_n24_directed.h5"
+    },
+    {
+      "function": "charpath",
+      "case": "isolated_node_n24_finite_only",
+      "file": "charpath/isolated_node_n24_finite_only.h5"
+    },
+    {
+      "function": "buildKNNGraph",
+      "case": "three_clusters_k10",
+      "file": "buildKNNGraph/three_clusters_k10.h5"
+    },
+    {
+      "function": "buildKNNGraph",
+      "case": "three_clusters_k5",
+      "file": "buildKNNGraph/three_clusters_k5.h5"
+    },
+    {
+      "function": "buildKNNGraph",
+      "case": "duplicate_rows_k2",
+      "file": "buildKNNGraph/duplicate_rows_k2.h5"
+    },
+    {
+      "function": "buildKNNGraph",
+      "case": "k_larger_than_n",
+      "file": "buildKNNGraph/k_larger_than_n.h5"
+    },
+    {
+      "function": "propagateLabels",
+      "case": "balanced_seeds",
+      "file": "propagateLabels/balanced_seeds.h5"
+    },
+    {
+      "function": "propagateLabels",
+      "case": "unbalanced_seeds",
+      "file": "propagateLabels/unbalanced_seeds.h5"
+    },
+    {
+      "function": "propagateLabels",
+      "case": "not_converged_max_iter3",
+      "file": "propagateLabels/not_converged_max_iter3.h5"
+    },
+    {
+      "function": "communityEnrichmentTest",
+      "case": "pooled",
+      "file": "communityEnrichmentTest/pooled.h5"
+    },
+    {
+      "function": "communityEnrichmentTest",
+      "case": "stratified",
+      "file": "communityEnrichmentTest/stratified.h5"
+    },
+    {
+      "function": "ComBat",
+      "case": "two_batches",
+      "file": "ComBat/two_batches.h5"
+    },
+    {
+      "function": "ComBat",
+      "case": "three_batches_covariate",
+      "file": "ComBat/three_batches_covariate.h5"
+    },
+    {
+      "function": "ComBat",
+      "case": "missing_values",
+      "file": "ComBat/missing_values.h5"
+    },
+    {
+      "function": "ComBat",
+      "case": "transform_unseen_batch",
+      "file": "ComBat/transform_unseen_batch.h5"
+    },
+    {
+      "function": "zscoreByGroup",
+      "case": "all_rows",
+      "file": "zscoreByGroup/all_rows.h5"
+    },
+    {
+      "function": "zscoreByGroup",
+      "case": "reference_rows_constant_nan",
+      "file": "zscoreByGroup/reference_rows_constant_nan.h5"
+    },
+    {
+      "function": "zscoreByGroup",
+      "case": "apply_stored_stats",
+      "file": "zscoreByGroup/apply_stored_stats.h5"
+    },
+    {
+      "function": "computeACG",
+      "case": "unit1_bin0p5ms_lag100ms",
+      "file": "computeACG/unit1_bin0p5ms_lag100ms.h5"
+    },
+    {
+      "function": "computeACG",
+      "case": "unit3_bin1ms_lag50ms",
+      "file": "computeACG/unit3_bin1ms_lag50ms.h5"
+    },
+    {
+      "function": "computeACG",
+      "case": "rhythmic_unit_bin1ms_lag200ms",
+      "file": "computeACG/rhythmic_unit_bin1ms_lag200ms.h5"
+    }
+  ]
+}
