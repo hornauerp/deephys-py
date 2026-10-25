@@ -27,3 +27,16 @@ bumps the affected stage or feature version.
   key changes (`deephys.pipeline.manifest`, `deephys.pipeline.stages`).
 - **Inputs are read-only:** outputs go under `--out`, never next to a sorting or recording.
 - **Indices** are 0-based everywhere, including in the golden files.
+- **Numba kernels are serial.** The default threading layer is not safe when parallel
+  kernels are launched from several threads, which the runner does in inline mode.
+
+## Known differences from MATLAB DeePhys
+
+- Random draws (surrogates, Louvain, rewiring) use numpy generators, so results that
+  depend on them agree only statistically.
+- Regularity exponential fits (`RegularityFit`, `NetworkRegularityFit`) fit few peaks and
+  are ill-conditioned; their value depends on the start point in MATLAB too.
+- Eigenvector centrality of a graph whose leading eigenvalue is shared by several
+  components is not unique; any unit-norm eigenvector is returned.
+- DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
+  (its all-NaN check runs after the diagonal is zeroed and never fires).

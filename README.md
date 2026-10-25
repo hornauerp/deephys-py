@@ -46,7 +46,9 @@ slices in `spikeinterface_recording.json`), or the whole sorting.
 
 Both commands end with a `features` stage: QC (MATLAB DeePhys's template and spike-train
 criteria, spike-train ones on the whole sorting) and the families `activity`,
-`unit_regularity`, `network_regularity`, `waveform`, `acg` and `bursts` (ISINJoint), written to
+`unit_regularity`, `network_regularity`, `waveform`, `acg`, `bursts` (ISINJoint), the
+connectivity families `ccg` and `sttc` (`ddc` optional) and `graph` (Brain Connectivity
+Toolbox measures, vendored in `deephys.graph.bct`), written to
 `wells/<well_id>/features/` as `units.parquet`, `network.parquet`, `qc.parquet` and per-piece
 `arrays_*.npz` (ACGs, aligned waveforms). Families and their parameters are set under
 `features:` in the configuration.

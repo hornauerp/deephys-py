@@ -67,8 +67,9 @@ class ExistingConfig(_Strict):
 class FeaturesConfig(_Strict):
     """Feature families to compute and their parameters (validated by each family)."""
 
+    # As MATLAB DeePhys's defaults; "ddc" is available but off (as Analyses.Connectivity).
     families: tuple[str, ...] = ("qc", "activity", "unit_regularity", "network_regularity",
-                                 "waveform", "acg", "bursts")
+                                 "waveform", "acg", "bursts", "ccg", "sttc", "graph")
     params: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
