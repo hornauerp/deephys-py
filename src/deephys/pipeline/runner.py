@@ -28,7 +28,7 @@ from typing import Any
 from ..config.schema import RunConfig, dump_config
 from .manifest import Manifest
 from .stages import Stage, StageContext, run_well
-from .workflow import SORTING_ENV_STAGES, WellPlan, acquisition_stages
+from .workflow import WellPlan, get_stages
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ class LocalRunner:
                 yield None
 
     def _python_for(self, stage: Stage) -> str:
-        if stage.name not in SORTING_ENV_STAGES:
+        if stage.env != "sorting":
             return sys.executable
         if not self._checked_sorting_env:
             if not _has_sorting_packages(self.sorting_python):
@@ -150,7 +150,7 @@ class LocalRunner:
             info["sorter_folder"] = str(Path(sorter_folder).resolve())
         manifest.config = {"run": dump_config(self.config), "well": info}
         manifest.save(folder)
-        stages = [self._wrap(s) for s in acquisition_stages()]
+        stages = [self._wrap(s) for s in get_stages(plan.workflow)]
         manifest = run_well(plan.well_id, folder, stages, {"run": self.config, "well": info},
                             manifest=manifest, start_from=start_from, stop_after=stop_after)
         self._register(manifest, folder, plan)

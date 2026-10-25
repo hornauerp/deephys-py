@@ -31,6 +31,19 @@ back into segments and analysis windows. Each well gets `<project>/wells/<well_i
 `<project>/deephys.sqlite` indexes all wells. If the analysis environment has no Kilosort,
 set `runner.sorting_python` to the sorting environment's interpreter.
 
+Existing Kilosort sortings whose raw data are not available:
+
+```
+deephys import <sorter folder | folder to search | glob> --out <project> [--metadata meta.csv]
+```
+
+gives the same per-well outputs, with Kilosort templates in µV instead of an analyzer and
+unit types from the folder's Bombcell tables. Inputs are only read. Units follow
+`spike_templates.npy` (as MATLAB DeePhys; `existing.unit_key: clusters` for phy-curated
+clusters). Segments come from a `segments` metadata column, from `split_window.txt` markers,
+from `segment_N` folders aligned to the parent sorting by spike times (lengths from the frame
+slices in `spikeinterface_recording.json`), or the whole sorting.
+
 Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`) and may set
 `plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
 `analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.

@@ -3,6 +3,8 @@
 ``deephys config``  print the resolved configuration
 ``deephys plan``    list the wells a raw path gives, without running anything
 ``deephys run``     raw recording(s) to split, curated sortings with analyzers
+``deephys import``  existing Kilosort sortings (no raw data) to the same outputs, with
+                    Kilosort templates instead of an analyzer
 """
 
 from __future__ import annotations
@@ -42,7 +44,33 @@ def _parser() -> argparse.ArgumentParser:
                            help="existing Kilosort output to use instead of sorting (one well)")
             r.add_argument("--inline", action="store_true",
                            help="run stages in this process (debugging)")
+
+    i = sub.add_parser("import", help="existing Kilosort sortings, without raw data")
+    i.add_argument("sorter_path", help="sorter folder, a folder to search, or a glob")
+    i.add_argument("--out", help="project root for all outputs (required unless --plan)")
+    i.add_argument("--metadata", help="CSV or YAML metadata")
+    i.add_argument("--config", help="YAML configuration file")
+    i.add_argument("--preset", choices=sorted(PRESETS))
+    i.add_argument("--plan", action="store_true", help="list the sortings, run nothing")
+    i.add_argument("--from", dest="start_from", choices=STAGE_ORDER)
+    i.add_argument("--stop-after", choices=STAGE_ORDER)
+    i.add_argument("--inline", action="store_true", help="run stages in this process")
     return p
+
+
+def _run_plans(args, config, plans, sorter_folders=None) -> int:
+    from .pipeline.runner import LocalRunner, summarize
+
+    if args.inline:
+        config = config.model_copy(update={"runner": config.runner.model_copy(
+            update={"mode": "inline"})})
+    results = LocalRunner(config, args.out).run(plans, start_from=args.start_from,
+                                                stop_after=args.stop_after,
+                                                sorter_folders=sorter_folders)
+    summary = summarize(results)
+    json.dump(summary, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 1 if any("failed" in s for s in summary.values()) else 0
 
 
 def _check_out(out: Path, raw_path: str, sorter_folder: str | None) -> None:
@@ -67,6 +95,21 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write("\n")
         return 0
 
+    if args.command == "import":
+        from .pipeline.workflow import plan_existing
+
+        plans = plan_existing(args.sorter_path, config, args.metadata)
+        if args.plan:
+            for p in plans:
+                print(f"{p.well_id}\t{p.inputs[0]['sorter_folder']}")
+            return 0
+        if not args.out:
+            raise SystemExit("deephys import: --out is required")
+        if not plans:
+            raise SystemExit(f"No sorter folders (spike_times.npy + templates.npy) under {args.sorter_path}")
+        _check_out(Path(args.out), args.sorter_path, None)
+        return _run_plans(args, config, plans)
+
     from .pipeline.workflow import plan_wells
 
     plans = plan_wells(args.raw_path, config, args.metadata)
@@ -76,24 +119,13 @@ def main(argv: list[str] | None = None) -> int:
                   ", ".join(Path(i['path']).name for i in p.inputs))
         return 0
 
-    from .pipeline.runner import LocalRunner, summarize
-
     _check_out(Path(args.out), args.raw_path, args.sorter_folder)
     if not plans:
         raise SystemExit(f"No network recordings found under {args.raw_path}")
     if args.sorter_folder and len(plans) != 1:
         raise SystemExit("--sorter-folder needs a raw path that gives exactly one well")
-    if args.inline:
-        config = config.model_copy(update={"runner": config.runner.model_copy(
-            update={"mode": "inline"})})
-    runner = LocalRunner(config, args.out)
     sorter_folders = {plans[0].well_id: args.sorter_folder} if args.sorter_folder else None
-    results = runner.run(plans, start_from=args.start_from, stop_after=args.stop_after,
-                         sorter_folders=sorter_folders)
-    summary = summarize(results)
-    json.dump(summary, sys.stdout, indent=2)
-    sys.stdout.write("\n")
-    return 1 if any("failed" in s for s in summary.values()) else 0
+    return _run_plans(args, config, plans, sorter_folders)
 
 
 if __name__ == "__main__":

@@ -29,7 +29,6 @@ from .stages import Stage, StageContext
 log = logging.getLogger(__name__)
 
 STAGE_ORDER = ("prepare", "sort", "curate", "analyze", "split")
-SORTING_ENV_STAGES = frozenset({"sort", "curate"})
 
 
 @dataclass
@@ -43,10 +42,13 @@ class WellPlan:
     inputs: list[dict[str, Any]]  # per file: path, stream_id, rec_name, identity, sort_window
     analysis_windows: dict[int, list[tuple[float, float]]] = field(default_factory=dict)
     metadata: list[dict[str, Any]] = field(default_factory=list)  # per segment
+    workflow: str = "raw"  # "raw": from raw files; "existing": from a sorter folder
+    segments_s: list[tuple[float, float]] | None = None  # explicit segments ("existing")
 
     def info(self) -> dict[str, Any]:
         return {"well_id": self.well_id, "session": self.session, "chip_id": self.chip_id,
-                "stream_id": self.stream_id,
+                "stream_id": self.stream_id, "workflow": self.workflow,
+                "segments_s": None if self.segments_s is None else [list(w) for w in self.segments_s],
                 "analysis_windows": {str(k): [list(w) for w in v]
                                      for k, v in self.analysis_windows.items()},
                 "metadata": self.metadata}
@@ -237,10 +239,6 @@ def stage_split(ctx: StageContext) -> dict[str, Any]:
     return run_split(sorting, segments, ctx.stage_folder("split"), analysis_windows=windows)
 
 
-STAGE_FUNCTIONS = {"prepare": stage_prepare, "sort": stage_sort, "curate": stage_curate,
-                   "analyze": stage_analyze, "split": stage_split}
-
-
 def _params_file_identity(path: Path | None):
     return None if path is None else file_identity(path, content_hash=True)
 
@@ -250,13 +248,13 @@ def acquisition_stages() -> list[Stage]:
     return [
         Stage("prepare", "1", stage_prepare,
               params=lambda c: {"bit_depth": c["run"].acquisition.bit_depth}),
-        Stage("sort", "1", stage_sort, ("prepare",), resources="gpu",
+        Stage("sort", "1", stage_sort, ("prepare",), resources="gpu", env="sorting",
               params=lambda c: {"external": c["well"].get("sorter_folder"),
                                 "sorter": c["run"].sorting.sorter,
                                 "preset": c["run"].sorting.preset,
                                 "overrides": dict(c["run"].sorting.overrides),
                                 "use_binary_file": c["run"].sorting.use_binary_file}),
-        Stage("curate", "1", stage_curate, ("sort",),
+        Stage("curate", "1", stage_curate, ("sort",), env="sorting",
               params=lambda c: {**c["run"].curation.model_dump(mode="json", exclude={"bombcell_params"}),
                                 "bombcell_params": _params_file_identity(c["run"].curation.bombcell_params)}),
         Stage("analyze", "1", stage_analyze, ("prepare", "sort", "curate"),
@@ -264,3 +262,161 @@ def acquisition_stages() -> list[Stage]:
         Stage("split", "1", stage_split, ("prepare", "sort"),
               params=lambda c: c["well"].get("analysis_windows") or {}),
     ]
+
+
+# ---- existing sortings without raw data ---------------------------------------------------
+_KEY_FILES = ("spike_times.npy", "spike_templates.npy", "spike_clusters.npy", "templates.npy",
+              "whitening_mat_inv.npy", "amplitudes.npy", "params.py", "cluster_bc_unitType.tsv",
+              "cluster_KSLabel.tsv")
+
+
+def existing_well_id(folder: Path) -> str:
+    """Last three path components above a trailing ``sorter_output``."""
+    parts = list(folder.parts)
+    if parts and parts[-1].lower() == "sorter_output":
+        parts = parts[:-1]
+    return "_".join(_safe(p) for p in parts[-3:])
+
+
+def _stream_from_path(folder: Path) -> str:
+    for part in reversed(folder.parts):
+        if re.fullmatch(r"well\d+", part, flags=re.IGNORECASE):
+            return part.lower()
+    return "well000"
+
+
+def plan_existing(path: str | Path, config: RunConfig,
+                  metadata_path: str | Path | None = None) -> list[WellPlan]:
+    """One plan per sorter folder at or below ``path``.
+
+    Metadata rows match a sorting by its folder path (``file`` column, a glob) and its
+    ``wellNNN`` folder; rows matching a split folder (``segment_N``, ``split_*``) apply to that
+    segment. A ``segments`` column on the sorting's row ("0-600;1200-1800", seconds on the
+    sorting's timeline) defines the segments explicitly.
+    """
+    from ..acquisition.existing import _SPLIT_NAME, _split_sort_key, find_sorter_folders
+    from ..acquisition.metadata import _parse_analysis_windows
+
+    table = None
+    if metadata_path:
+        from ..acquisition.metadata import MetadataTable
+
+        table = MetadataTable.read(metadata_path)
+    plans = []
+    for folder in find_sorter_folders(path):
+        stream = _stream_from_path(folder)
+        meta = table.lookup(folder, stream) if table else None
+        segments_s = None
+        if meta is not None and meta.extra.get("segments"):
+            segments_s = [tuple(w) for w in _parse_analysis_windows(meta.extra["segments"])]
+        identity = {f: file_identity(folder / f) for f in _KEY_FILES if (folder / f).is_file()}
+        base = json.loads(meta.model_dump_json(exclude_none=True)) if meta is not None else {}
+        windows: dict[int, list[tuple[float, float]]] = {}
+        seg_meta: list[dict[str, Any]] = []
+        splits = sorted((p for p in folder.iterdir() if p.is_dir() and _SPLIT_NAME.match(p.name)
+                         and (p / "spike_times.npy").is_file()), key=_split_sort_key)
+        if segments_s is None and splits:
+            for i, sp in enumerate(splits):
+                m = table.lookup(sp, stream) if table else None
+                entry = {**base, "folder": sp.name}
+                if m is not None:
+                    entry.update(json.loads(m.model_dump_json(exclude_none=True)))
+                    if m.analysis_windows:
+                        windows[i] = [tuple(w) for w in m.analysis_windows]
+                seg_meta.append(entry)
+        if meta is not None and meta.analysis_windows:
+            n = len(segments_s) if segments_s is not None else max(len(splits), 1)
+            for i in range(n):
+                windows.setdefault(i, [tuple(w) for w in meta.analysis_windows])
+        if not seg_meta:
+            seg_meta = [base]
+        plans.append(WellPlan(existing_well_id(folder), session=str(folder.parent), chip_id=None,
+                              stream_id=stream,
+                              inputs=[{"sorter_folder": str(folder), "identity": identity}],
+                              analysis_windows=windows, metadata=seg_meta, workflow="existing",
+                              segments_s=segments_s))
+    ids = [p.well_id for p in plans]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"Well IDs are not unique: {sorted(i for i in ids if ids.count(i) > 1)}")
+    return plans
+
+
+def _existing_info(ctx: StageContext):
+    from ..acquisition.existing import inspect_sorter_folder
+
+    return inspect_sorter_folder(Path(ctx.manifest.inputs[0]["sorter_folder"]))
+
+
+def ex_stage_prepare(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.existing import find_segments
+
+    info = _existing_info(ctx)
+    windows = ctx.config["well"].get("segments_s")
+    segments, source = find_segments(info, ctx.config["run"].existing.unit_key,
+                                     [tuple(w) for w in windows] if windows else None)
+    log.info("%s: %d segment(s) from %s", ctx.well_id, len(segments), source)
+    return {"segments": segments.to_dict(), "segment_source": source,
+            "sorter_folder_info": info.to_dict(), "n_channels": info.n_channels,
+            "sampling_frequency": info.sampling_frequency}
+
+
+def ex_stage_sort(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.existing import import_sorting
+
+    return import_sorting(_existing_info(ctx), ctx.stage_folder("sort"),
+                          ctx.config["run"].existing.unit_key)
+
+
+def _unit_ids(ctx: StageContext) -> np.ndarray:
+    from ..acquisition.sort import load_sorting
+
+    return np.asarray(load_sorting(ctx.folder, ctx.upstream_outputs["sort"]).unit_ids, dtype=np.int64)
+
+
+def ex_stage_curate(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.existing import existing_unit_types
+
+    c = ctx.config["run"].curation
+    return existing_unit_types(_existing_info(ctx), _unit_ids(ctx), ctx.stage_folder("curate"),
+                               accepted_types=c.accepted_types, require_ks_good=c.require_ks_good,
+                               unit_key=ctx.config["run"].existing.unit_key)
+
+
+def ex_stage_analyze(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.curate import load_unit_types
+    from ..acquisition.existing import existing_templates
+
+    types = load_unit_types(ctx.folder, ctx.upstream_outputs["curate"])
+    unit_ids = types.loc[types["accepted"].astype(bool), "unit_id"].to_numpy(dtype=np.int64)
+    if unit_ids.size == 0:
+        raise ValueError("No accepted units after curation")
+    e = ctx.config["run"].existing
+    return existing_templates(_existing_info(ctx), unit_ids, ctx.stage_folder("analyze"),
+                              unit_key=e.unit_key, gain_to_uv=e.gain_to_uv)
+
+
+def existing_stages() -> list[Stage]:
+    """Stages for an existing sorting: the same names and outputs as for raw data."""
+    curation = lambda c: c["run"].curation.model_dump(  # noqa: E731
+        mode="json", include={"accepted_types", "require_ks_good"})
+    return [
+        Stage("prepare", "1", ex_stage_prepare,
+              params=lambda c: {"unit_key": c["run"].existing.unit_key,
+                                "segments_s": c["well"].get("segments_s")}),
+        Stage("sort", "1", ex_stage_sort, ("prepare",),
+              params=lambda c: {"unit_key": c["run"].existing.unit_key}),
+        Stage("curate", "1", ex_stage_curate, ("sort",),
+              params=lambda c: {**curation(c), "unit_key": c["run"].existing.unit_key}),
+        Stage("analyze", "1", ex_stage_analyze, ("prepare", "sort", "curate"),
+              params=lambda c: c["run"].existing.model_dump(mode="json")),
+        Stage("split", "1", stage_split, ("prepare", "sort"),
+              params=lambda c: c["well"].get("analysis_windows") or {}),
+    ]
+
+
+def get_stages(workflow: str = "raw") -> list[Stage]:
+    if workflow == "raw":
+        return acquisition_stages()
+    if workflow == "existing":
+        return existing_stages()
+    raise ValueError(f"Unknown workflow {workflow!r}")

@@ -171,6 +171,7 @@ def kilosort_templates_uv(
     gain_to_uv: float,
     kilosort_version: int | None = None,
     unit_ids: Sequence[int] | None = None,
+    unit_key: str = "clusters",
 ) -> KilosortTemplates:
     """Unwhitened Kilosort templates in uV.
 
@@ -188,7 +189,10 @@ def kilosort_templates_uv(
     kilosort_version
         4 or an older version; detected from the folder if None.
     unit_ids
-        Cluster IDs to return; default: all clusters with spikes.
+        Unit IDs to return; default: all units with spikes.
+    unit_key
+        ``"clusters"``: units are ``spike_clusters`` (after any phy curation);
+        ``"templates"``: units are ``spike_templates``, as MATLAB DeePhys reads sortings.
 
     Raises
     ------
@@ -209,8 +213,10 @@ def kilosort_templates_uv(
 
     templates = load("templates.npy").astype(np.float64)
     winv = load("whitening_mat_inv.npy").astype(np.float64)
+    if unit_key not in ("clusters", "templates"):
+        raise ValueError(f"unit_key must be 'clusters' or 'templates', got {unit_key!r}")
     spike_templates = load("spike_templates.npy").ravel().astype(np.int64)
-    if (folder / "spike_clusters.npy").is_file():
+    if unit_key == "clusters" and (folder / "spike_clusters.npy").is_file():
         spike_clusters = load("spike_clusters.npy").ravel().astype(np.int64)
     else:
         spike_clusters = spike_templates

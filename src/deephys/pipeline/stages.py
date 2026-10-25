@@ -30,6 +30,7 @@ class Stage:
     depends_on: tuple[str, ...] = ()
     params: Callable[[Any], Any] = lambda config: None  # selects this stage's config section
     resources: str = "cpu"  # "cpu" or "gpu"
+    env: str = "analysis"  # "analysis" or "sorting" (needs kilosort / bombcell)
 
 
 @dataclass

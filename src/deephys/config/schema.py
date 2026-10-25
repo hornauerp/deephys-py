@@ -54,6 +54,16 @@ class AnalyzeConfig(_Strict):
     split_half_templates: bool = False
 
 
+class ExistingConfig(_Strict):
+    """Import of existing sortings without raw data (``deephys import``)."""
+
+    # "templates": units are spike_templates, as MATLAB DeePhys reads sortings;
+    # "clusters": units are spike_clusters (phy curation applied).
+    unit_key: Literal["templates", "clusters"] = "templates"
+    # uV per recording unit when spikeinterface_recording.json has none.
+    gain_to_uv: float | None = Field(default=None, gt=0)
+
+
 class AcquisitionConfig(_Strict):
     bit_depth: int = Field(default=10, ge=8, le=16)
     session_level: Literal["date_folder", "parent"] = "date_folder"
@@ -79,6 +89,7 @@ class RunConfig(_Strict):
     sorting: SortingConfig = SortingConfig()
     curation: CurationConfig = CurationConfig()
     analyze: AnalyzeConfig = AnalyzeConfig()
+    existing: ExistingConfig = ExistingConfig()
     runner: RunnerConfig = RunnerConfig()
 
 

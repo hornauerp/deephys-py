@@ -18,14 +18,14 @@ from pathlib import Path
 from ..config.schema import RunConfig
 from .manifest import Manifest
 from .stages import StageContext
-from .workflow import STAGE_FUNCTIONS, acquisition_stages
+from .workflow import get_stages
 
 
 def run_stage(folder: Path, stage_name: str) -> dict:
     manifest = Manifest.load(folder)
     config = {"run": RunConfig.model_validate(manifest.config["run"]),
               "well": manifest.config.get("well", {})}
-    stage = next(s for s in acquisition_stages() if s.name == stage_name)
+    stage = next(s for s in get_stages(config["well"].get("workflow", "raw")) if s.name == stage_name)
     upstream = {}
     for dep in stage.depends_on:
         rec = manifest.stages.get(dep)
@@ -33,7 +33,7 @@ def run_stage(folder: Path, stage_name: str) -> dict:
             raise RuntimeError(f"Upstream stage {dep!r} of {stage_name!r} is not done")
         upstream[dep] = rec.outputs
     ctx = StageContext(manifest.well_id, folder, config, stage.params(config), manifest, upstream)
-    return STAGE_FUNCTIONS[stage_name](ctx) or {}
+    return stage.fn(ctx) or {}
 
 
 def main(argv: list[str] | None = None) -> int:
