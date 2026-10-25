@@ -1,4 +1,9 @@
-"""Command line interface: ``deephys config`` now, ``deephys run`` as the stages land."""
+"""Command line interface.
+
+``deephys config``  print the resolved configuration
+``deephys plan``    list the wells a raw path gives, without running anything
+``deephys run``     raw recording(s) to split, curated sortings with analyzers
+"""
 
 from __future__ import annotations
 
@@ -6,8 +11,10 @@ import argparse
 import json
 import logging
 import sys
+from pathlib import Path
 
 from .config.schema import PRESETS, dump_config, load_config
+from .pipeline.workflow import STAGE_ORDER
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -19,28 +26,74 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--config", help="YAML configuration file")
     c.add_argument("--preset", choices=sorted(PRESETS))
 
-    r = sub.add_parser("run", help="raw recording(s) to results")
-    r.add_argument("raw_path")
-    r.add_argument("--out", required=True)
-    r.add_argument("--metadata")
-    r.add_argument("--config")
-    r.add_argument("--preset", choices=sorted(PRESETS))
-    r.add_argument("--from", dest="start_from", choices=["sort", "curate", "features"])
+    for name, help_ in (("plan", "list the wells a raw path gives"),
+                        ("run", "raw recording(s) to results")):
+        r = sub.add_parser(name, help=help_)
+        r.add_argument("raw_path", help="raw file, folder or glob")
+        r.add_argument("--metadata", help="CSV or YAML metadata")
+        r.add_argument("--config", help="YAML configuration file")
+        r.add_argument("--preset", choices=sorted(PRESETS))
+        if name == "run":
+            r.add_argument("--out", required=True, help="project root for all outputs")
+            r.add_argument("--from", dest="start_from", choices=STAGE_ORDER,
+                           help="rerun this stage and all later ones")
+            r.add_argument("--stop-after", choices=STAGE_ORDER)
+            r.add_argument("--sorter-folder",
+                           help="existing Kilosort output to use instead of sorting (one well)")
+            r.add_argument("--inline", action="store_true",
+                           help="run stages in this process (debugging)")
     return p
+
+
+def _check_out(out: Path, raw_path: str, sorter_folder: str | None) -> None:
+    """Outputs must never land inside an input folder."""
+    out = out.resolve()
+    for src in filter(None, (raw_path, sorter_folder)):
+        if any(ch in src for ch in "*?["):
+            src = str(Path(src).parent)
+        s = Path(src).resolve()
+        base = s if s.is_dir() else s.parent
+        if out == base or base in out.parents:
+            raise SystemExit(f"--out {out} lies inside the input folder {base}")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    config = load_config(args.config, args.preset)
     if args.command == "config":
-        json.dump(dump_config(load_config(args.config, args.preset)), sys.stdout, indent=2)
+        json.dump(dump_config(config), sys.stdout, indent=2)
         sys.stdout.write("\n")
         return 0
-    if args.command == "run":
-        load_config(args.config, args.preset)  # validate early
-        raise SystemExit("deephys run: the acquisition stages are not wired up yet")
-    return 1
+
+    from .pipeline.workflow import plan_wells
+
+    plans = plan_wells(args.raw_path, config, args.metadata)
+    if args.command == "plan":
+        for p in plans:
+            print(f"{p.well_id}\t{len(p.inputs)} file(s)\t" +
+                  ", ".join(Path(i['path']).name for i in p.inputs))
+        return 0
+
+    from .pipeline.runner import LocalRunner, summarize
+
+    _check_out(Path(args.out), args.raw_path, args.sorter_folder)
+    if not plans:
+        raise SystemExit(f"No network recordings found under {args.raw_path}")
+    if args.sorter_folder and len(plans) != 1:
+        raise SystemExit("--sorter-folder needs a raw path that gives exactly one well")
+    if args.inline:
+        config = config.model_copy(update={"runner": config.runner.model_copy(
+            update={"mode": "inline"})})
+    runner = LocalRunner(config, args.out)
+    sorter_folders = {plans[0].well_id: args.sorter_folder} if args.sorter_folder else None
+    results = runner.run(plans, start_from=args.start_from, stop_after=args.stop_after,
+                         sorter_folders=sorter_folders)
+    summary = summarize(results)
+    json.dump(summary, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 1 if any("failed" in s for s in summary.values()) else 0
 
 
 if __name__ == "__main__":

@@ -17,6 +17,24 @@ pip install -e ".[test]"
 
 Sorting environment (Kilosort 4 on a CUDA GPU, Bombcell): see `environment-sorting.yml`.
 
+## Run
+
+```
+deephys plan <raw_path> [--metadata meta.csv]          # list the wells, run nothing
+deephys run <raw_path> --out <project> [--metadata meta.csv] [--config cfg.yaml]
+```
+
+Files of one chip and well within a session (date folder) are concatenated, sorted once
+with Kilosort 4, curated with Bombcell, analysed (SortingAnalyzer, templates in µV) and split
+back into segments and analysis windows. Each well gets `<project>/wells/<well_id>/` with a
+`manifest.json`; reruns skip stages whose inputs and parameters are unchanged, and
+`<project>/deephys.sqlite` indexes all wells. If the analysis environment has no Kilosort,
+set `runner.sorting_python` to the sorting environment's interpreter.
+
+Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`) and may set
+`plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
+`analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.
+
 ## Layout
 
 | Package | Content |

@@ -63,7 +63,8 @@ class KilosortPreset:
     def to_kilosort_params(self, fs: float, **overrides: Any) -> dict[str, Any]:
         """Sorter parameters for a recording with sampling rate ``fs`` (Hz).
 
-        Sample counts are rounded to integers. ``overrides`` replace entries of the result.
+        Sample counts are rounded to integers; the template length ``nt`` is rounded up to
+        an odd number, which Kilosort requires. ``overrides`` replace entries of the result.
         """
 
         def samples(ms: float) -> int:
@@ -77,7 +78,7 @@ class KilosortPreset:
             params["whitening_range"] = self.block_channels
             params["nearest_chans"] = self.block_channels
         if self.nt_ms is not None:
-            params["nt"] = samples(self.nt_ms)
+            params["nt"] = samples(self.nt_ms) | 1
         if self.nt0min_ms is not None:
             params["nt0min"] = samples(self.nt0min_ms)
         if self.th_universal is not None:

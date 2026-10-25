@@ -32,7 +32,10 @@ class CurationConfig(_Strict):
     bombcell_params: Path | None = None  # None: defaults from the published Table S1
     accepted_types: tuple[int, ...] = (1, 2)  # 0 noise, 1 good, 2 MUA, 3/4 non-somatic
     require_ks_good: bool = False
-    raw_metrics: Literal["recording", "binary", "none"] = "recording"
+    # Bombcell reads raw waveforms from an int16 binary only. "binary": keep the sorter's
+    # binary until curation, then delete it (unless sorting.keep_binary); "recording": write
+    # a temporary copy of the recording; "none": skip raw-waveform metrics.
+    raw_metrics: Literal["binary", "recording", "none"] = "binary"
 
     @model_validator(mode="after")
     def _check_types(self) -> CurationConfig:
@@ -53,8 +56,19 @@ class AnalyzeConfig(_Strict):
 
 class AcquisitionConfig(_Strict):
     bit_depth: int = Field(default=10, ge=8, le=16)
-    session_level: Literal["date_folder", "parent_folder", "metadata"] = "date_folder"
+    session_level: Literal["date_folder", "parent"] = "date_folder"
     remove_saturated: bool = True
+
+
+class RunnerConfig(_Strict):
+    gpus: tuple[int, ...] | Literal["auto"] = "auto"
+    cpu_workers: int = Field(default=2, ge=1)
+    # Interpreter of the sorting environment; None: this interpreter, which then needs
+    # kilosort and bombcell installed.
+    sorting_python: Path | None = None
+    # "subprocess": each stage runs in its own process (isolates GPU memory and crashes);
+    # "inline": in this process, for debugging and tests.
+    mode: Literal["subprocess", "inline"] = "subprocess"
 
 
 class RunConfig(_Strict):
@@ -65,6 +79,7 @@ class RunConfig(_Strict):
     sorting: SortingConfig = SortingConfig()
     curation: CurationConfig = CurationConfig()
     analyze: AnalyzeConfig = AnalyzeConfig()
+    runner: RunnerConfig = RunnerConfig()
 
 
 # Presets are partial configurations applied before the user's file.

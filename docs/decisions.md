@@ -8,7 +8,7 @@ bumps the affected stage or feature version.
 | 1 | Raw data for from-raw validation | Restore one archived recording date and re-sort 3–4 wells | waiting for restore |
 | 2 | From-raw reproduction of combined network + axon-scan sortings | Network-only sorting first; combined sorting on common electrodes later | default |
 | 3 | Waveform source | Kilosort templates (unwhitened, µV) until analyzer templates are validated against them | default |
-| 4 | Raw data for Bombcell | Read through the SpikeInterface recording if supported, else keep the sorter binary until curation | default |
+| 4 | Raw data for Bombcell | Bombcell (classic API, which matches the MATLAB output) reads raw waveforms only from an int16 binary, so the sorter's binary is kept until curation and deleted after it; if it is gone (e.g. curation reruns), a temporary copy is written | accepted |
 | 5 | Mixed models | statsmodels `MixedLM` with an own Satterthwaite DF; no R dependency | default |
 | 6 | Licence | GPL-3.0-or-later | accepted |
 | 7 | Missing values in random forests | sklearn's native NaN handling | default |

@@ -27,7 +27,8 @@ def test_hdmea_reproduces_script_at_10khz():
 
 def test_hdmea_at_20khz_doubles_sample_counts():
     p = get_preset("hdmea").to_kilosort_params(20000)
-    assert (p["nt"], p["nt0min"], p["batch_size"]) == (42, 14, 40000)
+    # 2.1 ms is 42 samples at 20 kHz; Kilosort needs an odd template length.
+    assert (p["nt"], p["nt0min"], p["batch_size"]) == (43, 14, 40000)
     assert p["Th_universal"] == 7 and p["whitening_range"] == 16 and p["dmin"] == 17.5
 
 

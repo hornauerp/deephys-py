@@ -65,6 +65,7 @@ def write_maxwell_file(
     noise_bits=2.0,
     seed=0,
     compression=None,
+    traces=None,
 ):
     """Write a synthetic MaxWell file.
 
@@ -83,7 +84,11 @@ def write_maxwell_file(
         stuck at 0 / at the maximum from the middle of the recording.
     compression
         Optional h5py compression for the raw dataset (e.g. ``"gzip"``).
+    traces
+        ``{(well_name, rec_index): uint16 array (channels x samples)}`` replacing the noise
+        of those recordings (current layout only).
     """
+    traces = traces or {}
     rng = np.random.default_rng(seed)
     start_times = start_times or {}
     saturate = saturate or {}
@@ -119,8 +124,12 @@ def write_maxwell_file(
                 group["settings/mapping"] = _mapping(electrodes)
                 if (well, rec_index) in start_times:
                     group["start_time"] = start_times[(well, rec_index)]
-                data = _signal(
-                    len(electrodes), n_samples, rng, noise_bits, saturate.get((well, rec_index))
-                )
+                if (well, rec_index) in traces:
+                    data = np.asarray(traces[(well, rec_index)], dtype="uint16")
+                    n_samples = data.shape[1]
+                else:
+                    data = _signal(
+                        len(electrodes), n_samples, rng, noise_bits, saturate.get((well, rec_index))
+                    )
                 group.create_dataset("groups/routed/raw", data=data, compression=compression)
                 group["groups/routed/frame_nos"] = np.arange(n_samples, dtype=np.int64)

@@ -425,7 +425,11 @@ def prepare_experiment(
     experiment: Experiment,
     windows: Sequence[Window | None] | None = None,
     bit_depth: int = 10,
-) -> tuple[BaseRecording, SegmentTable, np.ndarray]:
+    return_pieces: bool = False,
+) -> (
+    tuple[BaseRecording, SegmentTable, np.ndarray]
+    | tuple[BaseRecording, SegmentTable, np.ndarray, list[BaseRecording]]
+):
     """Load, clean and concatenate the network recordings of an experiment.
 
     Steps: load each file's well; find saturated channels on the unsigned samples;
@@ -441,11 +445,16 @@ def prepare_experiment(
         One ``(start_s, end_s)`` or ``None`` per file.
     bit_depth
         ADC resolution.
+    return_pieces
+        Also return the prepared per-file recordings that were concatenated, so that
+        filtering can be applied per file.
 
     Returns
     -------
-    recording, SegmentTable, saturated_electrodes
-        ``saturated_electrodes`` are the electrode IDs removed as saturated.
+    recording, SegmentTable, saturated_electrodes[, pieces]
+        ``saturated_electrodes`` are the electrode IDs removed as saturated; ``pieces`` (only
+        if ``return_pieces``) are the per-file recordings after sign conversion, windowing
+        and electrode selection.
     """
     files = experiment.files
     if windows is not None and len(windows) != len(files):
@@ -475,4 +484,6 @@ def prepare_experiment(
 
     prepared = intersect_common_electrodes(prepared)
     recording, table = concatenate(prepared)
+    if return_pieces:
+        return recording, table, saturated_electrodes, prepared
     return recording, table, saturated_electrodes
