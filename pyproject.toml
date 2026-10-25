@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deephys"
+version = "0.1.0.dev0"
+description = "Raw HD-MEA recordings to unit and network features, cell types and phenotypes."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    # SpikeInterface changes its API frequently; bump the upper bound deliberately.
+    "spikeinterface>=0.105,<0.106",
+    "numpy>=2.0",
+    "scipy>=1.13",  # makima
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "numba>=0.60",
+    "h5py>=3.10",
+    "pydantic>=2.6",
+    "pyyaml>=6",
+    "scikit-learn>=1.5",
+    "statsmodels>=0.14",
+]
+
+[project.optional-dependencies]
+# Sorting environment. Torch with CUDA must come from the PyTorch index
+# (the PyPI build for Windows is CPU only): see environment-sorting.yml.
+sorting = [
+    "kilosort>=4.0.30,<5",
+    "bombcell",
+]
+slurm = ["submitit>=1.5"]
+plots = ["matplotlib>=3.8", "umap-learn>=0.5"]
+test = ["pytest>=8", "hypothesis>=6.100"]
+docs = ["mkdocs-material", "mkdocstrings[python]"]
+
+[project.scripts]
+deephys = "deephys.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["deephys*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "gpu: needs a CUDA GPU and the sorting environment",
+    "golden: compares against the MATLAB reference export",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

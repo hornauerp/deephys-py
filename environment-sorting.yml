@@ -1,0 +1,14 @@
+# Sorting environment: Kilosort 4 on a CUDA GPU, Bombcell, plus deephys itself.
+#   conda env create -f environment-sorting.yml
+# Torch comes from the PyTorch index because the PyPI build for Windows is CPU only.
+# Match the CUDA version (cu126, cu128, ...) to the driver of the machine.
+name: deephys-sorting
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+    - --extra-index-url https://download.pytorch.org/whl/cu128
+    - torch
+    - -e .[sorting,test]
