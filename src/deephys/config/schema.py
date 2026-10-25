@@ -64,6 +64,13 @@ class ExistingConfig(_Strict):
     gain_to_uv: float | None = Field(default=None, gt=0)
 
 
+class FeaturesConfig(_Strict):
+    """Feature families to compute and their parameters (validated by each family)."""
+
+    families: tuple[str, ...] = ()
+    params: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
 class AcquisitionConfig(_Strict):
     bit_depth: int = Field(default=10, ge=8, le=16)
     session_level: Literal["date_folder", "parent"] = "date_folder"
@@ -90,6 +97,7 @@ class RunConfig(_Strict):
     curation: CurationConfig = CurationConfig()
     analyze: AnalyzeConfig = AnalyzeConfig()
     existing: ExistingConfig = ExistingConfig()
+    features: FeaturesConfig = FeaturesConfig()
     runner: RunnerConfig = RunnerConfig()
 
 
@@ -104,7 +112,8 @@ PRESETS: dict[str, dict[str, Any]] = {
 def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     out = dict(base)
     for k, v in over.items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("overrides", "roots"):
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("overrides", "roots",
+                                                                              "params"):
             out[k] = _merge(out[k], v)
         else:
             out[k] = v

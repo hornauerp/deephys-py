@@ -28,7 +28,7 @@ from .stages import Stage, StageContext
 
 log = logging.getLogger(__name__)
 
-STAGE_ORDER = ("prepare", "sort", "curate", "analyze", "split")
+STAGE_ORDER = ("prepare", "sort", "curate", "analyze", "split", "features")
 
 
 @dataclass
@@ -414,9 +414,35 @@ def existing_stages() -> list[Stage]:
     ]
 
 
+def stage_features(ctx: StageContext) -> dict[str, Any]:
+    from ..features.compute import run_features
+
+    run: RunConfig = ctx.config["run"]
+    unit_key = run.existing.unit_key if ctx.config["well"].get("workflow") == "existing" else "clusters"
+    return run_features(ctx.folder, ctx.upstream_outputs, list(run.features.families),
+                        {k: dict(v) for k, v in run.features.params.items()}, unit_key=unit_key,
+                        seed=int_seed(run.seed, ctx.well_id))
+
+
+def _features_params(c) -> dict[str, Any]:
+    from ..features.registry import family_params, versions
+
+    f = c["run"].features
+    names = list(f.families)
+    return {"versions": versions(names),
+            "params": {n: family_params(n, f.params.get(n)).model_dump(mode="json")
+                       for n in names},
+            "unit_key": c["run"].existing.unit_key, "seed": c["run"].seed}
+
+
+def features_stage() -> Stage:
+    return Stage("features", "1", stage_features, ("prepare", "sort", "curate", "analyze", "split"),
+                 params=_features_params)
+
+
 def get_stages(workflow: str = "raw") -> list[Stage]:
     if workflow == "raw":
-        return acquisition_stages()
+        return acquisition_stages() + [features_stage()]
     if workflow == "existing":
-        return existing_stages()
+        return existing_stages() + [features_stage()]
     raise ValueError(f"Unknown workflow {workflow!r}")
