@@ -16,6 +16,7 @@ bumps the affected stage or feature version.
 | 9 | Scope | Full scope | default |
 | 10 | MATLAB reference | Tagged MATLAB DeePhys release, recorded in `tests/golden/SOURCE.json` | accepted |
 | 11 | Brain Connectivity Toolbox measures | Vendored ports checked against the golden files | default |
+| 12 | Cell-type ACG smoothing | None by default; MATLAB's label-free automatic width stays available as `acg_smoothing="auto"`. On baseline ACGs from full parent sortings, smoothing (automatic, 1 ms or 1.5 ms) separated independently validated inhibitory and excitatory responders less well than unsmoothed ACGs | default |
 
 ## Conventions
 
@@ -42,5 +43,7 @@ bumps the affected stage or feature version.
   per-unit identity. MATLAB's estimateClassComposition gives them the posterior under the
   prior estimated from the other units, which flips seeds when they hold most of a culture's
   inhibitory units; the per-culture fractions are the same.
+- Cell-type features: ACGs are not smoothed by default (decision 12); MATLAB chooses a width
+  automatically. Set `FeatureParams(acg_smoothing="auto")` to reproduce MATLAB.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).

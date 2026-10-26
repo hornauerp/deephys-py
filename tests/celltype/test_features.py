@@ -26,8 +26,9 @@ N = int(REF["n"])
 RT = dict(rtol=1e-9, atol=1e-12)
 
 CONFIGS = {
-    "default": ({}, True, False),
-    "reference": ({}, True, True),
+    # MATLAB's defaults; the automatic smoothing is set explicitly since Python defaults to none
+    "default": (dict(acg_smoothing="auto"), True, False),
+    "reference": (dict(acg_smoothing="auto"), True, True),
     "nogroup": (dict(acg_normalization="baseline", waveform_edge_mode="zero",
                      waveform_target_sampling_rate=60000.0, waveform_pre_trough_ms=0.5,
                      waveform_post_trough_ms=1.0, acg_bin_size=0.001, acg_lag=0.05,
@@ -179,7 +180,16 @@ def test_smoothing_and_normalisation_properties():
 def test_auto_smoothing_needs_spike_trains():
     wf = [-np.exp(-(((np.arange(80) - 26) / 3) ** 2))] * 3
     with pytest.raises(ValueError, match="spike_trains"):
-        build_features(wf, 20000.0, np.ones((3, 401)), 0.0005, 0.1)
+        build_features(wf, 20000.0, np.ones((3, 401)), 0.0005, 0.1,
+                       params=FeatureParams(acg_smoothing="auto"))
+
+
+def test_default_is_unsmoothed_and_needs_no_spike_trains():
+    wf = [-np.exp(-(((np.arange(80) - 26) / 3) ** 2))] * 3
+    acg = np.random.default_rng(0).poisson(5.0, (3, 401)).astype(float)
+    f = build_features(wf, 20000.0, acg, 0.0005, 0.1)
+    assert FeatureParams().acg_smoothing == 0.0 and f.acg_sigma_ms == 0.0
+    np.testing.assert_array_equal(f.acgs, normalize_acgs(acg))
 
 
 def test_group_weights_equalise_groups():

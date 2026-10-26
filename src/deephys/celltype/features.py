@@ -53,7 +53,12 @@ SMOOTHING_GRID_MS = (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
 
 
 class FeatureParams(BaseModel):
-    """Feature definition; defaults are those of the MATLAB classifier."""
+    """Feature definition; defaults are those of the MATLAB classifier except ``acg_smoothing``.
+
+    ``acg_smoothing``: Gaussian width in ms (0 = none, the default) or "auto" for MATLAB's
+    label-free split-half choice. Baseline ACGs from full parent sortings carry enough pairs
+    that smoothing lowered the separation of independently validated responders.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -63,7 +68,7 @@ class FeatureParams(BaseModel):
     waveform_edge_mode: Literal["zero", "edge", "trim"] = "edge"
     acg_bin_size: float = 0.0005
     acg_lag: float = 0.1
-    acg_smoothing: float | Literal["auto"] = "auto"
+    acg_smoothing: float | Literal["auto"] = 0.0
     acg_normalization: Literal["peak", "baseline"] = "peak"
     acg_weight: float = 1.0
     waveform_weight: float = 1.0
@@ -480,7 +485,7 @@ def build_features(waveforms, waveform_sr, acgs, acg_bin_size, acg_lag, norm_gro
     ``norm_groups`` (one label per unit, e.g. chip) switches on the per-group z-score;
     ``reference_mask`` restricts the statistics of each group to its reference units (groups with
     fewer than ``params.min_reference_units`` use all their units). ``spike_trains`` (one per
-    unit) are required for ``acg_smoothing="auto"``; the width is chosen without labels.
+    unit) are required for ``acg_smoothing="auto"``; the width is then chosen without labels.
     """
     p = params or FeatureParams()
     sm = p.acg_smoothing
