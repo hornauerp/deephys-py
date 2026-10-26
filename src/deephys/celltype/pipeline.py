@@ -90,6 +90,7 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
     """
     from ..acquisition.sort import load_sorting
     from ..acquisition.split import load_pieces
+    from ..features.acg import compute_acg
 
     root = Path(root)
     exp = Experiment.from_project(root)
@@ -163,15 +164,28 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
             if r.empty:
                 continue
             t = np.asarray(sorting.get_unit_spike_train(int(uid)), dtype=np.int64) / fs_w
+            # Raw pair counts, as MATLAB's computeACG gives them: the automatic smoothing scales
+            # its width by the ratio of half-split to full pair counts, so peak-normalised ACGs
+            # (as stored by the acg feature family) would distort it.
+            acg_counts = compute_acg(t, b, lag, fs_w)
             row = r.iloc[0]
             rows.append({"unit_key": ukey, "well_id": str(well_id), "unit_id": int(uid),
                          "culture": row["culture"], "baseline_recording": base.name,
                          "norm_group": (str(units.loc[r.index[0], norm_column])
                                         if norm_column and norm_column in units.columns else None),
                          "n_spikes": int(t.size)})
-            wfs.append(wf[i]), srs.append(sr), acgs.append(acg[i]), trains.append(t)
+            wfs.append(wf[i]), srs.append(sr), acgs.append(acg_counts), trains.append(t)
     if not rows:
         raise ValueError("No baseline units found")
+    # Rates from spike counts, as identifyResponsiveUnits computes them: the FiringRate feature
+    # is NaN for units with two spikes or fewer, which hides units that are silent at baseline
+    # and only fire under the drug.
+    counts_by_piece = {key: sorting.count_num_spikes_per_unit(outputs="dict")
+                       for key, (sorting, _) in piece_trains.items()}
+    n_spk = [counts_by_piece.get((str(w), int(sg), int(wi)), {}).get(int(u), 0)
+             for w, sg, wi, u in zip(rates["well_id"], rates["segment_index"], rates["window_index"],
+                                    rates["unit_key"].str.rsplit(":", n=1).str[1].astype(int))]
+    rates["firing_rate"] = np.asarray(n_spk, dtype=float) / rates["duration_s"].to_numpy()
     unit_table = pd.DataFrame(rows).set_index("unit_key")
     rates = rates[rates["unit_key"].isin(unit_table.index)].reset_index(drop=True)
 
@@ -228,8 +242,12 @@ def run_celltype(inputs: CellTypeInputs, params: CellTypeParams | None = None, *
 
     culture = units["culture"].astype(str).to_numpy()
     eligible = np.ones(len(keys), bool) if candidate_cultures is None else np.isin(culture, list(candidate_cultures))
+    # Only responders of candidate cultures are candidates (MATLAB marks no others): in a
+    # culture where the drug silences interneurons, units that increase are disinhibited
+    # excitatory neurons and must never seed the inhibitory class.
+    candidates = responsive & eligible
     seeds = select_enrichment_seeds(
-        G, responsive[idx], eligible[idx],
+        G, candidates[idx], eligible[idx],
         strata=culture[idx] if p.stratify_enrichment else None,
         resolution=p.resolution, restarts=p.restarts, fdr=p.seed_fdr, seed=p.seed)
     seed_idx = np.concatenate([seeds.inhibitory_global, seeds.excitatory_global]).astype(int)
@@ -239,6 +257,7 @@ def run_celltype(inputs: CellTypeInputs, params: CellTypeParams | None = None, *
     out = pd.DataFrame(index=units.index)
     out["culture"] = culture
     out["responsive"] = responsive
+    out["candidate"] = candidates
     for col in ("label", "p_inhibitory", "confidence", "connectivity"):
         out[col] = np.nan
     out.iloc[idx, out.columns.get_loc("label")] = clf.labels
@@ -267,7 +286,9 @@ def _composition(out, feats, idx, seed_idx, seed_y, units, p):
     """
     from .composition import estimate_composition
 
-    comp = estimate_composition(feats.X[idx], out["culture"].to_numpy()[idx], seed_idx, seed_y,
+    # MATLAB estimateComposition uses the normalised features without the group weights; with
+    # them every column shrinks ~20-fold and the ridge penalty dominates the classifier.
+    comp = estimate_composition(feats.X_normalized[idx], out["culture"].to_numpy()[idx], seed_idx, seed_y,
                                 seed=p.seed, seeds_are_known=True,
                                 n_spikes=units["n_spikes"].to_numpy()[idx])
     out["p_inhibitory_composition"] = np.nan

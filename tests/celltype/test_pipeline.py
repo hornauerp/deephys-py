@@ -74,6 +74,21 @@ def test_recovers_inhibitory_units(result):
     assert (u["seed"] == "inhibitory_seed").sum() > 0 and (u["seed"] == "excitatory_seed").sum() > 0
 
 
+def test_responders_outside_candidate_cultures_never_seed():
+    # In cultures C2/C3 every unit increases with the dose (as excitatory neurons do when the
+    # drug silences interneurons); they must not become inhibitory seeds.
+    inputs, truth = _make_inputs(seed=1)
+    r = inputs.rates.copy()
+    late = r["culture"].isin(["C2", "C3"])
+    r.loc[late, "firing_rate"] = r.loc[late, "firing_rate"] * (1 + r.loc[late, "dose"])
+    inputs.rates = r
+    params = CellTypeParams(features=FeatureParams(acg_smoothing=0.0), n_neighbors=15, restarts=5)
+    res = run_celltype(inputs, params, candidate_cultures=["C0", "C1"])
+    seeds = res.units[res.units["seed"] == "inhibitory_seed"]
+    assert len(seeds) > 0 and seeds["culture"].isin(["C0", "C1"]).all()
+    assert not res.units.loc[res.units["culture"].isin(["C2", "C3"]), "candidate"].any()
+
+
 def test_composition_close_to_truth(result):
     res, truth = result
     est = res.units.groupby("culture")["label_composition"].apply(lambda s: (s == 2).mean())
