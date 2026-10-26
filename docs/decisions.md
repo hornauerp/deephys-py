@@ -45,5 +45,17 @@ bumps the affected stage or feature version.
   inhibitory units; the per-culture fractions are the same.
 - Cell-type features: ACGs are not smoothed by default (decision 12); MATLAB chooses a width
   automatically. Set `FeatureParams(acg_smoothing="auto")` to reproduce MATLAB.
+- E/I analysis (`deephys.ei`): only the burst-event analysis is ported (bursts from
+  `detect_network_bursts`, so labels play no part in finding them). MATLAB's `detectBursts`
+  labels burst bins by the I/E ratio, which makes I/E statements about those bursts circular;
+  it and the burst cutouts built on it are not ported.
+- E/I: each recording and stage draws its random I sets from its own stream; MATLAB uses
+  `Seed=1` per recording. Null-based columns therefore agree only statistically.
+- E/I rhythm: an undefined split-half correlation gives P = NaN; MATLAB gives P = 0
+  (`NaN >= NaN` is false), which reads as significant.
+- E/I group summaries take medians that skip NaN; MATLAB's `groupsummary` median propagates it.
+- Spatial: Ripley's surrogate envelope is not computed (it feeds neither `RipleysL_max` nor
+  `ClusterScale`). Undefined spatial, burst and connectivity columns are written as NaN, so
+  every piece has the same columns; MATLAB omits them.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).
