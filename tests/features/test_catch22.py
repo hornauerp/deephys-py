@@ -1,11 +1,15 @@
-import builtins
-
 import numpy as np
-import pytest
+import pycatch22
 
 from deephys.features.catch22 import (CATCH22_NAMES, UNIT_COLUMNS, Catch22Params, binned_counts,
                                       catch22, catch22_features)
 from deephys.features.registry import REGISTRY, FeatureContext, compute_families
+
+
+def _values(out):
+    """pycatch22 output in CATCH22_NAMES order."""
+    assert out["names"] == list(CATCH22_NAMES)
+    return out["values"]
 
 
 def _ctx(seed=0, duration=60.0):
@@ -20,6 +24,8 @@ def _ctx(seed=0, duration=60.0):
 def test_names_and_registration():
     assert len(CATCH22_NAMES) == 22 and "DN_Mean" not in CATCH22_NAMES
     assert UNIT_COLUMNS[0] == "SC_DN_HistogramMode_5"
+    # v1.0 names, not the pre-1.0 names of MATLAB's toolbox
+    assert "CO_FirstCrossing_acf_1e_pointOfCrossing" in CATCH22_NAMES and "CO_f1ecac" not in CATCH22_NAMES
     assert REGISTRY["catch22"].version == "1"
 
 
@@ -31,21 +37,7 @@ def test_binned_counts_like_histcounts():
     assert binned_counts(np.empty(0), 10.0, 0.1).shape == (100,)
 
 
-def test_missing_package_raises_clear_error(monkeypatch):
-    real = builtins.__import__
-
-    def fake(name, *a, **k):
-        if name == "pycatch22":
-            raise ImportError("no module")
-        return real(name, *a, **k)
-
-    monkeypatch.setattr(builtins, "__import__", fake)
-    with pytest.raises(ImportError, match="pycatch22"):
-        catch22(_ctx(), Catch22Params())
-
-
 def test_family_columns_and_values():
-    pycatch22 = pytest.importorskip("pycatch22")
     ctx = _ctx()
     res = compute_families(ctx, ["catch22"])["catch22"]
     assert list(res.unit.columns) == list(UNIT_COLUMNS)
@@ -53,21 +45,19 @@ def test_family_columns_and_values():
     assert res.unit.loc[8].isna().all()
     # unit 3 against pycatch22 on the binned counts
     x = binned_counts(ctx.spike_times[3], ctx.duration, 0.1)
-    want = pycatch22.catch22_all(x.tolist(), catch24=False)
-    assert want["names"] == list(CATCH22_NAMES)
-    np.testing.assert_allclose(res.unit.loc[3].to_numpy(), want["values"], rtol=1e-12,
-                               equal_nan=True)
+    want = _values(pycatch22.catch22_all(x.tolist(), catch24=False))
+    np.testing.assert_allclose(res.unit.loc[3].to_numpy(), want, rtol=1e-12, equal_nan=True)
     # network: pooled spikes
     pooled = np.sort(np.concatenate(list(ctx.spike_times.values())))
     xn = binned_counts(pooled, ctx.duration, 0.1)
     np.testing.assert_allclose(list(res.network.values()),
-                               pycatch22.catch22_all(xn.tolist(), catch24=False)["values"],
+                               _values(pycatch22.catch22_all(xn.tolist(), catch24=False)),
                                rtol=1e-12, equal_nan=True)
-    np.testing.assert_allclose(catch22_features(x), want["values"], rtol=1e-12)
+    np.testing.assert_allclose(catch22_features(x), want, rtol=1e-12, equal_nan=True)
+    assert np.isfinite(catch22_features(x)).all()  # every column found by name
 
 
 def test_bin_size_changes_signal():
-    pytest.importorskip("pycatch22")
     a = compute_families(_ctx(), ["catch22"])["catch22"].network
     b = compute_families(_ctx(), ["catch22"], {"catch22": {"bin_size_s": 0.5}})["catch22"].network
     assert a != b

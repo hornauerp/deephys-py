@@ -25,6 +25,8 @@ dependencies = [
     "statsmodels>=0.14",
     "leidenalg>=0.10",  # GPL-3, like the package
     "igraph>=0.11",
+    # GPL-3. Column names follow its v1 feature names: bump the upper bound deliberately.
+    "pycatch22>=1.0,<2",
 ]
 
 [project.optional-dependencies]
@@ -35,7 +37,6 @@ sorting = [
     "bombcell",
 ]
 slurm = ["submitit>=1.5"]
-catch22 = ["pycatch22>=0.4.5"]
 plots = ["matplotlib>=3.8", "umap-learn>=0.5"]
 test = ["pytest>=8", "hypothesis>=6.100"]
 docs = ["mkdocs-material", "mkdocstrings[python]"]

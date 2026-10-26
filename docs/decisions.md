@@ -17,6 +17,7 @@ bumps the affected stage or feature version.
 | 10 | MATLAB reference | Tagged MATLAB DeePhys release, recorded in `tests/golden/SOURCE.json` | accepted |
 | 11 | Brain Connectivity Toolbox measures | Vendored ports checked against the golden files | default |
 | 12 | Cell-type ACG smoothing | None by default; MATLAB's label-free automatic width stays available as `acg_smoothing="auto"`. On baseline ACGs from full parent sortings, smoothing (automatic, 1 ms or 1.5 ms) separated independently validated inhibitory and excitatory responders less well than unsmoothed ACGs | default |
+| 13 | catch22 | `pycatch22` v1 (a dependency; family on by default), columns named by its v1.0 feature names. MATLAB DeePhys vendors catch22 before v1.0: eight features had other names, and several are defined differently since v1.0 (matching hctsa), so the old names are not reused | default |
 
 ## Conventions
 
@@ -57,5 +58,9 @@ bumps the affected stage or feature version.
 - Spatial: Ripley's surrogate envelope is not computed (it feeds neither `RipleysL_max` nor
   `ClusterScale`). Undefined spatial, burst and connectivity columns are written as NaN, so
   every piece has the same columns; MATLAB omits them.
+- catch22 (decision 13): values come from catch22 v1.0, MATLAB's toolbox is pre-1.0. On binned
+  spike counts, 8 of the 22 features agree exactly, 5 within about 1e-3, and 9 differ
+  substantially (e.g. the automutual-information, binary-stretch and fluctuation-analysis
+  features). Columns carry the v1.0 names, so they cannot be mistaken for MATLAB's.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).
