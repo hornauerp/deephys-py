@@ -111,12 +111,19 @@ def run_features(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]], fa
                  seed: int = 0) -> dict[str, Any]:
     if not families:
         return {"units_file": None, "network_file": None, "qc_file": None, "array_files": [],
-                "families": {}}
+                "families": {}, "columns": {}}
     folder = well_folder / "features"
     folder.mkdir(parents=True, exist_ok=True)
     unit_tables, net_rows, qc_tables, array_files = [], [], [], []
+    # family -> its unit and network columns (feature groups for selecting features later)
+    columns: dict[str, dict[str, list[str]]] = {}
     for info, ctx in build_contexts(well_folder, outputs, unit_key, seed):
         results = compute_families(ctx, families, params)
+        for name, r in results.items():
+            cols = columns.setdefault(name, {"unit": [], "network": []})
+            if r.unit is not None and r.mask is None:
+                cols["unit"] += [c for c in r.unit.columns if c not in cols["unit"]]
+            cols["network"] += [c for c in r.network if c not in cols["network"]]
         key = {"segment_index": info["segment_index"], "window_index": info["window_index"]}
         unit_parts = [r.unit for name, r in results.items() if r.unit is not None and r.mask is None]
         if unit_parts:
@@ -157,4 +164,4 @@ def run_features(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]], fa
     return {"units_file": write(unit_tables, "units.parquet"),
             "network_file": write([pd.DataFrame([r]) for r in net_rows], "network.parquet"),
             "qc_file": write(qc_tables, "qc.parquet"), "array_files": array_files,
-            "families": versions(families)}
+            "families": versions(families), "columns": columns}

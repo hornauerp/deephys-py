@@ -1,0 +1,101 @@
+# Workflows
+
+How the workflows of the MATLAB DeePhys tutorials map onto deephys-py. Every step below runs
+on a project folder written by `deephys run` (raw recordings) or `deephys import` (existing
+Kilosort sortings).
+
+## 1. Data processing (MATLAB tutorial 1)
+
+```bash
+deephys plan "<raw folder>"                       # wells found, one line each
+deephys run "<raw folder>" --out <project> --config config.yml
+deephys run "<raw file>" --wells well000 --out <project>  # selected wells only
+deephys import "<sorter folders>" --out <project>        # existing Kilosort output
+```
+
+Stages: prepare, sort (Kilosort 4), curate (Bombcell), analyze, split, features. Reruns
+skip stages whose inputs and parameters are unchanged; `--from <stage>` forces a rerun.
+`runner.mode: slurm` submits job arrays instead (see `cluster.md`).
+
+## 2. Feature exploration (tutorial 2)
+
+```python
+from deephys.ml.experiment import Experiment
+
+exp = Experiment.from_project("<project>")
+exp.units, exp.recordings            # one row per (recording, unit) / per recording
+exp.metadata_columns                 # numeric metadata are numbers ("7" -> 7)
+exp.feature_groups                   # family -> its unit and network columns
+
+X, _, _ = exp.matrix("unit", features=["activity", "waveform"])     # feature families
+X, _, _ = exp.matrix("recording", features=["bursts"], unit_summary=["median"])
+X, _, ids = exp.matrix("culture", features=["bursts"], grouping=("div", [7, 14, 21]),
+                       culture_normalization="baseline")             # MATLAB cultureMatrix
+X, _, _ = exp.matrix("recording", query="div == 14 and condition == 'WT'")
+```
+
+`features` takes column names or family names. At recording and culture level a family
+gives its network columns plus the summaries (`<unit column>_median`, ...) of its unit
+columns.
+
+## 3. Phenotype analysis (tutorial 3)
+
+```python
+r = exp.classify("condition", level="recording", unit_summary=["median"], cv=5)
+r.summary(); r.importance_table()
+r = exp.classify("condition", level="unit", cv_level="culture")      # folds keep cultures whole
+r = exp.classify("condition", level="culture", grouping=("div", [7, 14, 21]))
+r = exp.regress("div", level="recording", unit_summary=["median"])
+r = exp.classify("condition", normalization="combat_then_global", norm_var="plate")
+
+red = exp.reduce("unit", "UMAP", norm_groups="well_id")              # also "PCA", "tSNE"
+labels = exp.cluster_units("kmeans", input="umap", reduction=red)     # silhouette chooses k
+labels = exp.cluster_units("leiden", input="umap", reduction=red)
+r = exp.classify("condition", clustered_units=labels)                # per-cluster unit features
+```
+
+Statistics: `deephys.ml.stats` (`compare_features`, `anova_groups`, `paired_comparison`,
+`mixed_effects_features`). Cluster helpers: `deephys.ml.cluster` (`cluster_purity`,
+`cluster_proportions`, `clustered_unit_features`).
+
+The random forest uses DeePhys's tree settings (minimum leaf 5, minimum parent 10). With few
+rows per fold, as with a handful of cultures, it can hardly split and predicts close to the
+class prior; a warning says so. Pass `rf=RFParams(min_leaf_size=1, min_parent_size=2)`
+(`deephys.ml.models.RFParams`) for small data.
+
+## 4. Cell-type classification (tutorial 4)
+
+```python
+from deephys.celltype.pipeline import assemble_inputs, run_celltype
+
+inputs = assemble_inputs("<project>", "concentration",
+                         identity_keys=("chip_id", "plating_date"), norm_column="culture")
+result = run_celltype(inputs, candidate_cultures=[...])   # cultures whose units may seed
+result.units[["label", "p_inhibitory", "seed", "label_composition"]]
+```
+
+The published method is kept apart: `deephys.celltype.published.run_published` with
+`published_2026()` (extra `published`).
+
+## 5. E/I analysis (tutorial 5)
+
+```python
+from deephys.ei import EIAnalyzer
+
+eia = EIAnalyzer.from_project("<project>", result)   # labels from the cell-type result
+eia.run_burst_analysis()
+table = eia.summarize_burst_ei()                      # one row per recording
+eia.compute_activity(); eia.compute_correlations()
+```
+
+## 6. Transfer to external data (tutorial 6)
+
+`deephys.celltype.features.transform_external` puts external waveforms and ACGs in the
+training feature space; `deephys.celltype.external.classify_external` labels them through the
+joint graph, with `infer_external_cutoff` for a label-free threshold.
+
+## 7. Legacy data (tutorial 7)
+
+Existing sortings are imported with `deephys import`; segment folders of concatenated
+sortings are aligned to the parent sorting by spike times. MATLAB `.mat` processor objects
+are not read.

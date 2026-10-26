@@ -66,6 +66,12 @@ Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`
 `plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
 `analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.
 
+## Workflows
+
+Feature exploration, phenotyping (classification, regression, dimensionality reduction,
+single-cell clustering, culture-level time courses), cell types, E/I analysis and transfer:
+see `docs/workflows.md`.
+
 ## Layout
 
 | Package | Content |

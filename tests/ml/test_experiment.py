@@ -138,3 +138,92 @@ def test_culture_ids_with_missing_keys(project):
     t.loc[t.index[0], "chip_id"] = None
     ids = exp.culture_ids(t)
     assert ids.iloc[0] == t["well_id"].iloc[0] and ids.notna().all()
+
+
+def _timecourse_project(root, n_cultures=10, seed=0):
+    """Cultures recorded at DIV 7, 14 and 21; condition B grows faster."""
+    rng = np.random.default_rng(seed)
+    for c in range(n_cultures):
+        folder = root / "wells" / f"w{c}"
+        (folder / "features").mkdir(parents=True)
+        cond = "A" if c % 2 == 0 else "B"
+        units, nets = [], []
+        for seg, div in enumerate([7, 14, 21]):
+            growth = (1.0 if cond == "A" else 2.0) * seg
+            for u in range(5):
+                units.append({"segment_index": seg, "window_index": 0, "unit_id": u,
+                              "FiringRate": 1 + growth + rng.normal(0, 0.2)})
+            nets.append({"segment_index": seg, "window_index": 0, "duration_s": 600.0,
+                         "BurstRate": 1 + growth + rng.normal(0, 0.2), "Other": rng.normal()})
+        pd.DataFrame(units).to_parquet(folder / "features" / "units.parquet")
+        pd.DataFrame(nets).to_parquet(folder / "features" / "network.parquet")
+        well = {"session": "251020", "chip_id": f"C{c}", "stream_id": "well000",
+                "metadata": [{"condition": cond, "plating_date": "2025-10-01", "div": str(div + (c == 3)),
+                              "extra": {"run": "000053"}} for div in [7, 14, 21]]}
+        cols = {"activity": {"unit": ["FiringRate"], "network": []},
+                "bursts": {"unit": [], "network": ["BurstRate"]}}
+        (folder / "manifest.json").write_text(json.dumps({
+            "schema": 1, "well_id": f"w{c}", "config": {"well": well},
+            "stages": {"features": {"status": "done", "outputs": {
+                "units_file": "features/units.parquet", "network_file": "features/network.parquet",
+                "columns": cols}}}}))
+    return root
+
+
+def test_numeric_metadata_and_identifiers(tmp_path):
+    exp = Experiment.from_project(_timecourse_project(tmp_path))
+    assert pd.api.types.is_numeric_dtype(exp.recordings["div"])  # "7" -> 7
+    assert exp.recordings["run"].iloc[0] == "000053"                # leading zero: stays text
+    assert len(exp.recordings.query("div == 14")) == 9
+
+
+def test_feature_groups(tmp_path):
+    exp = Experiment.from_project(_timecourse_project(tmp_path))
+    assert exp.feature_groups["bursts"]["network"] == ["BurstRate"]
+    X, _, _ = exp.matrix("recording", features=["bursts"])
+    assert list(X.columns) == ["BurstRate"]
+    X, _, _ = exp.matrix("recording", features=["activity", "Other"], unit_summary=["median"])
+    assert list(X.columns) == ["FiringRate_median", "Other"]
+    X, _, _ = exp.matrix("unit", features="activity")
+    assert list(X.columns) == ["FiringRate"]
+    with pytest.raises(KeyError, match="neither a column nor a feature family"):
+        exp.matrix("recording", features=["nonsense"])
+
+
+def test_empty_selection_is_a_clear_error(tmp_path):
+    exp = Experiment.from_project(_timecourse_project(tmp_path))
+    with pytest.raises(ValueError, match="No recording rows left"):
+        exp.matrix("recording", query="div == 99")
+
+
+def test_culture_level_matrix_and_classification(tmp_path):
+    exp = Experiment.from_project(_timecourse_project(tmp_path))
+    X, y, g = exp.matrix("culture", label="condition", features=["bursts"], grouping=("div", [7, 14, 21]))
+    assert list(X.columns) == ["BurstRate_7", "BurstRate_14", "BurstRate_21"]
+    assert len(X) == 10 and g.is_unique  # culture 3 (DIV 8/15/22) matches within tolerance 1
+    Xs, _, _ = exp.matrix("culture", features=["bursts"], grouping=("div", [7, 14, 21]),
+                          grouping_tolerance=0)
+    assert len(Xs) == 9  # without tolerance culture 3 misses every value and is dropped
+    Xb, _, _ = exp.matrix("culture", features=["bursts"], grouping=("div", [7, 21]),
+                          culture_normalization="baseline")
+    np.testing.assert_allclose(Xb["BurstRate_7"], 1.0)
+    Xc, _, _ = exp.matrix("culture", features=["bursts"], grouping=("div", [7, 14, 21]),
+                          culture_normalization="scaled")
+    assert Xc.min().min() >= 0 and Xc.max().max() <= 1
+    # enough cultures that the forest's minimum leaf size allows splits
+    big = Experiment.from_project(_timecourse_project(tmp_path / "big", n_cultures=40))
+    res = big.classify("condition", level="culture", features=["bursts"], grouping=("div", [7, 14, 21]),
+                       cv=5, seed=0)
+    assert res.summary()["balanced_accuracy"] > 0.8
+    with pytest.raises(ValueError, match="grouping"):
+        exp.matrix("culture", label="condition")
+
+
+def test_small_data_forest_warning_and_subset_clustering(tmp_path, caplog):
+    exp = Experiment.from_project(_timecourse_project(tmp_path))
+    with caplog.at_level("WARNING", logger="deephys.ml.experiment"):
+        exp.classify("condition", level="culture", features=["bursts"], grouping=("div", [7, 14, 21]),
+                     cv=5, seed=0)
+    assert "can hardly split" in caplog.text
+    labels = exp.cluster_units("kmeans", input="raw", n_clusters=2, query="div == 7", seed=0)
+    assert labels.notna().sum() == (exp.units["div"] == 7).sum() and labels.isna().any()
