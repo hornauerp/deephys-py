@@ -6,7 +6,7 @@ import glob as _glob
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Literal
 
@@ -27,7 +27,7 @@ _DATE_RE = re.compile(
     r"|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
 )
 _DATETIME_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})[T _](\d{2}):(\d{2}):(\d{2})(\.\d+)?")
-_MAX_DATE_FOLDER_LEVELS = 3
+_MAX_DATE_FOLDER_LEVELS = 4  # <date>/<chip or plate>/<assay>/<run>/data.raw.h5
 
 _CHIP_NAMES = ("chip_id", "chipid", "chipID", "chip_number", "chip")
 _PLATE_NAMES = ("wellplate_id", "wellplateid", "plate_id", "wellplate", "plate")
@@ -178,8 +178,14 @@ def _find_value(groups: Iterable[Any], names: tuple[str, ...]) -> Any:
 
 
 def _parse_start_time(value: Any) -> str | None:
+    """ISO start time from a date string or (MaxLab) milliseconds since the epoch, in UTC."""
     if value is None:
         return None
+    if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool):
+        if not np.isfinite(value) or value <= 0:
+            return None
+        return datetime.fromtimestamp(float(value) / 1000, tz=timezone.utc).replace(
+            tzinfo=None).isoformat(timespec="milliseconds")
     match = _DATETIME_RE.search(str(value))
     if match is None:
         return None
@@ -237,6 +243,8 @@ def read_h5_metadata(
             raw = rec_group["groups/routed/raw"] if "groups/routed/raw" in rec_group else None
             mapping = settings["mapping"] if settings is not None and "mapping" in settings else None
         search = [settings, rec_group, well_group, h5]
+        # MaxTwo files keep the plate ID as the dataset "id" of the root group "wellplate"
+        plate_group = h5["wellplate"] if isinstance(h5.get("wellplate"), h5py.Group) else None
 
         fs = _find_value([settings], ("sampling",))
         lsb = _find_value([settings], ("lsb",))
@@ -257,7 +265,8 @@ def read_h5_metadata(
             "bit_depth": _find_value([settings], ("bit_depth", "bits", "adc_bits")),
             "start_time": _parse_start_time(_find_value(search, _START_NAMES)),
             "chip_id": _as_str(_find_value(search, _CHIP_NAMES)),
-            "wellplate_id": _as_str(_find_value(search, _PLATE_NAMES)),
+            "wellplate_id": _as_str(_find_value(search, _PLATE_NAMES)
+                                    or _find_value([plate_group], ("id",))),
             "n_channels": n_channels,
             "duration_s": duration,
         }
@@ -266,7 +275,7 @@ def read_h5_metadata(
 def session_of(path: str | Path, session_level: str = "date_folder") -> str:
     """Session folder of a file.
 
-    ``"date_folder"``: the nearest of the parent folders (up to three levels) whose name
+    ``"date_folder"``: the nearest of the parent folders (up to four levels) whose name
     contains a date (YYYYMMDD or YYMMDD, optionally with ``-``, ``_`` or ``.`` separators),
     otherwise the immediate parent. ``"parent"``: always the immediate parent.
     """

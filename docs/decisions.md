@@ -63,5 +63,7 @@ bumps the affected stage or feature version.
   spike counts, 8 of the 22 features agree exactly, 5 within about 1e-3, and 9 differ
   substantially (e.g. the automutual-information, binary-stretch and fluctuation-analysis
   features). Columns carry the v1.0 names, so they cannot be mistaken for MATLAB's.
+- Bursts: `InterFiringRate` skips zero-length inter-burst intervals (touching bursts). In
+  MATLAB they give 0/0 and the median, and with it the feature, is NaN.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).

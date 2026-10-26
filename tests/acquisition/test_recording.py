@@ -319,3 +319,18 @@ def test_prepare_experiment_rejects_scan(write, electrodes):
     exp = mx.Experiment("s", None, "well000", (raw,))
     with pytest.raises(ValueError, match="not a network"):
         rc.prepare_experiment(exp)
+
+
+def test_plugin_folder_registered_with_running_hdf5(tmp_path, monkeypatch):
+    # HDF5 reads HDF5_PLUGIN_PATH only when h5py is imported; the folder must be added at runtime
+    import h5py
+
+    monkeypatch.setenv("HDF5_PLUGIN_PATH", str(tmp_path))
+    n = h5py.h5pl.size()
+    try:
+        rc.register_plugin_folders()
+        rc.register_plugin_folders()  # idempotent
+        assert rc._plugin_search_path().count(str(tmp_path)) == 1
+    finally:
+        while h5py.h5pl.size() > n:
+            h5py.h5pl.remove(h5py.h5pl.size() - 1)

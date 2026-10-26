@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -33,11 +34,24 @@ def install_maxwell_plugin() -> None:
     """Make the MaxWell HDF5 compression plugin available (downloads it if missing).
 
     Delegates to ``neo``: ``HDF5_PLUGIN_PATH`` is honoured and set to a folder in the home
-    directory if undefined.
+    directory if undefined. HDF5 reads that variable once, when h5py is imported, so the
+    folder is also added to the running library's plugin search path.
     """
     from neo.rawio.maxwellrawio import auto_install_maxwell_hdf5_compression_plugin
 
     auto_install_maxwell_hdf5_compression_plugin(force_download=False)
+    register_plugin_folders()
+
+
+def register_plugin_folders() -> None:
+    """Add the folders of ``HDF5_PLUGIN_PATH`` to the running HDF5 library (once each)."""
+    for folder in filter(None, os.environ.get("HDF5_PLUGIN_PATH", "").split(os.pathsep)):
+        if folder not in _plugin_search_path():
+            h5py.h5pl.append(folder.encode())
+
+
+def _plugin_search_path() -> list[str]:
+    return [h5py.h5pl.get(i).decode() for i in range(h5py.h5pl.size())]
 
 
 def _raw_dataset_path(path: Path, stream_id: str, rec_name: str | None) -> str:

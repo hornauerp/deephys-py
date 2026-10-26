@@ -198,3 +198,18 @@ def test_real_kilosort4_and_bombcell(tmp_path, raw_metrics, request):
     assert set(table["unit_id"]) <= set(range(sorted_out["n_units"] + 100))
     assert table["unit_id"].is_unique
     assert not list(cur.rglob("recording.dat"))
+
+
+def test_template_windows_follow_kilosort_geometry(tmp_path, ks_folder, fake_bombcell):
+    ks, _ = ks_folder
+    # Kilosort 4 defaults: the windows equal Bombcell's own defaults
+    np.save(ks / "ops.npy", np.array({"nt": 61, "nt0min": 20}, dtype=object), allow_pickle=True)
+    run_curation(ks, tmp_path / "w" / "c", raw_metrics="none")
+    p = fake_bombcell["run"]["param"]
+    assert (p["spike_width"], p["waveform_baseline_window_start"], p["waveform_baseline_window_stop"],
+            p["waveformBaselineNoiseWindow"]) == (61, 0, 10, 10)
+    # short templates (e.g. 10 kHz): the baseline window must end before the trough
+    np.save(ks / "ops.npy", np.array({"nt": 21, "nt0min": 7}, dtype=object), allow_pickle=True)
+    run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none")
+    p = fake_bombcell["run"]["param"]
+    assert p["spike_width"] == 21 and p["waveform_baseline_window_stop"] == 3 < 7

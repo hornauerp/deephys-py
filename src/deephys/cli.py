@@ -35,6 +35,8 @@ def _parser() -> argparse.ArgumentParser:
         r.add_argument("--metadata", help="CSV or YAML metadata")
         r.add_argument("--config", help="YAML configuration file")
         r.add_argument("--preset", choices=sorted(PRESETS))
+        r.add_argument("--wells", nargs="+", metavar="WELL",
+                       help="only these wells: stream ids (e.g. well000) or well ids, globs allowed")
         if name == "run":
             r.add_argument("--out", required=True, help="project root for all outputs")
             r.add_argument("--from", dest="start_from", choices=STAGE_ORDER,
@@ -157,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     from .pipeline.workflow import plan_wells
 
     plans = plan_wells(args.raw_path, config, args.metadata)
+    if args.wells:
+        plans = select_wells(plans, args.wells)
+        if not plans:
+            raise SystemExit(f"No wells match {args.wells}")
     if args.command == "plan":
         for p in plans:
             print(f"{p.well_id}\t{len(p.inputs)} file(s)\t" +
@@ -170,6 +176,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--sorter-folder needs a raw path that gives exactly one well")
     sorter_folders = {plans[0].well_id: args.sorter_folder} if args.sorter_folder else None
     return _run_plans(args, config, plans, sorter_folders)
+
+
+def select_wells(plans, patterns):
+    """Plans whose stream id (e.g. well000) or well id matches one of the glob patterns."""
+    from fnmatch import fnmatchcase
+
+    return [p for p in plans
+            if any(fnmatchcase(p.stream_id, pat) or fnmatchcase(p.well_id, pat) for pat in patterns)]
 
 
 if __name__ == "__main__":

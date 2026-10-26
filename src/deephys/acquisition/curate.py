@@ -115,6 +115,27 @@ def _read_params_py(path: Path) -> dict[str, Any]:
     return out
 
 
+def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, int]:
+    """Bombcell's template windows for the sorter's template length and trough position.
+
+    Bombcell's Kilosort 4 defaults assume 61-sample templates with the trough at sample 20:
+    raw waveforms of 61 samples and a baseline window over the first 10 samples, which ends
+    halfway to the trough. Templates of another length (e.g. at a lower sampling rate) put
+    the trough inside that window and every unit fails the baseline-flatness criterion, so
+    the same proportions are taken from ``ops.npy``. Empty if the geometry is unknown.
+    """
+    ops_file = sorter_folder / "ops.npy"
+    if kilosort_version < 4 or not ops_file.is_file():
+        return {}
+    ops = np.load(ops_file, allow_pickle=True).item()
+    nt, nt0min = ops.get("nt"), ops.get("nt0min")
+    if nt is None or nt0min is None:
+        return {}
+    half = max(1, int(nt0min) // 2)
+    return {"spike_width": int(nt), "waveform_baseline_window_start": 0,
+            "waveform_baseline_window_stop": half, "waveformBaselineNoiseWindow": half}
+
+
 def _ks_labels(sorter_folder: Path) -> dict[int, str]:
     path = sorter_folder / "cluster_KSLabel.tsv"
     if not path.is_file():
@@ -276,6 +297,7 @@ def run_curation(
         param["ephys_sample_rate"] = fs
     if raw_file is not None:
         param["nChannels"], param["nSyncChannels"] = n_channels, 0
+    param.update(_template_windows(sorter_folder, kilosort_version))
     param["extractRaw"] = raw_file is not None
     param.update(plotGlobal=False, plotDetails=False, savePlots=False, verbose=False, saveAsTSV=True,
                  unit_type_for_phy=True)

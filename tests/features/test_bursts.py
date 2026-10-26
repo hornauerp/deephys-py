@@ -326,3 +326,14 @@ def test_performance_large_network(families):
     print("large network seconds", time.time() - t0)
     assert time.time() - t0 < 120
     assert len(r.extra["bursts"]) >= 0.8 * centers.size
+
+
+def test_inter_firing_rate_ignores_touching_bursts():
+    from deephys.features.bursts import burst_statistics
+
+    st = np.sort(np.concatenate([np.linspace(0.0, 0.1, 20), np.linspace(0.1, 0.2, 20),
+                                 [0.5, 0.6, 0.7], np.linspace(1.0, 1.1, 20)]))
+    # bursts 1 and 2 touch (zero-length interval); the 0.2-1.0 gap holds three spikes
+    f = burst_statistics([0.0, 0.1, 1.0], [0.1, 0.2, 1.1], st, n_units=2)
+    assert np.isfinite(f["InterFiringRate"])
+    assert f["InterFiringRate"] == pytest.approx(3 / (0.8 * 2))

@@ -76,8 +76,10 @@ class LocalRunner:
 
     # ---- resources ---------------------------------------------------------------------
     @contextmanager
-    def _slot(self, stage: Stage):
+    def _slot(self, stage: Stage, well_id: str = ""):
         if stage.resources == "gpu":
+            if self._gpu_slots.empty():
+                log.info("%s: %s waiting for a free GPU", well_id, stage.name)
             gpu = self._gpu_slots.get()
             try:
                 yield gpu
@@ -103,14 +105,14 @@ class LocalRunner:
         mode = self.config.runner.mode
 
         def inline(ctx: StageContext):
-            with self._slot(stage) as gpu:
+            with self._slot(stage, ctx.well_id) as gpu:
                 if gpu is not None:
                     log.info("%s: %s on GPU %s", ctx.well_id, stage.name, gpu)
                 return stage.fn(ctx)
 
         def in_subprocess(ctx: StageContext):
             python = self._python_for(stage)
-            with self._slot(stage) as gpu:
+            with self._slot(stage, ctx.well_id) as gpu:
                 env = dict(os.environ)
                 if gpu is not None:
                     env["CUDA_VISIBLE_DEVICES"] = str(gpu)

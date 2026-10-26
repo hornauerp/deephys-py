@@ -92,6 +92,22 @@ def test_metadata_current(tmp_path):
     assert meta["layout"] == "current"
 
 
+def test_metadata_maxtwo_plate_group_and_epoch_start(tmp_path):
+    # As MaxLab writes MaxTwo files: plate ID in wellplate/id, start time in ms since the epoch
+    f = _write(tmp_path / "a.raw.h5")
+    with h5py.File(f, "a") as h5:
+        h5["wellplate/id"] = [b"T000001"]
+        h5["wellplate/version"] = [b"MaxTwo 24 multi-well MEA"]
+        rec = h5["wells/well000"][next(iter(h5["wells/well000"]))]
+        if "start_time" in rec:
+            del rec["start_time"]
+        rec["start_time"] = [1710776344313]
+    meta = mx.read_h5_metadata(f, "well000")
+    assert meta["wellplate_id"] == "T000001"
+    assert meta["chip_id"] is None
+    assert meta["start_time"] == "2024-03-18T15:39:04.313"
+
+
 def test_metadata_missing_fields_are_none(tmp_path):
     f = _write(tmp_path / "a.raw.h5")
     meta = mx.read_h5_metadata(f, "well000")
@@ -200,5 +216,10 @@ def test_session_of_date_folder_and_fallback(tmp_path):
     g.parent.mkdir()
     g.touch()
     assert Path(mx.session_of(g)).name == "plain"
+    # MaxLab's own layout: <date>/<plate>/<assay>/<run>/data.raw.h5
+    h = tmp_path / "240318" / "T000001" / "Network" / "000062" / "data.raw.h5"
+    h.parent.mkdir(parents=True)
+    h.touch()
+    assert Path(mx.session_of(h)).name == "240318"
     with pytest.raises(ValueError):
         mx.session_of(g, "other")

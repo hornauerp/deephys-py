@@ -191,7 +191,8 @@ def burst_statistics(t_start, t_end, spike_times, n_units: int, binning: float =
     vals["StdBurstDuration"] = _std(inputs[1])
     vals["StdInterBurstInterval"] = _std(inputs[0])
     vals["IntraFiringRate"] = float(np.median(intra_fr))
-    vals["InterFiringRate"] = float(np.median(inter_fr)) if inter_fr.size else np.nan
+    # touching bursts leave zero-length intervals (0/0); MATLAB's median then returns NaN
+    vals["InterFiringRate"] = _median(inter_fr[ibis > 0]) if inter_fr.size else np.nan
     dur = max(np.max(st) if st.size else -np.inf, np.max(te)) + 1
     s = burst_shape(st, ts, te, dur, level=shape_level)
     vals["BurstWidth"] = _median(s["Duration"].to_numpy())
