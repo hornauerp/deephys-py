@@ -38,5 +38,9 @@ bumps the affected stage or feature version.
   are ill-conditioned; their value depends on the start point in MATLAB too.
 - Eigenvector centrality of a graph whose leading eigenvalue is shared by several
   components is not unique; any unit-norm eigenvector is returned.
+- Composition: units counted with a known label (the graph seeds) keep that label as their
+  per-unit identity. MATLAB's estimateClassComposition gives them the posterior under the
+  prior estimated from the other units, which flips seeds when they hold most of a culture's
+  inhibitory units; the per-culture fractions are the same.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).
