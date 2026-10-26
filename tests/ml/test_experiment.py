@@ -130,3 +130,11 @@ def test_regress_runs(tmp_path):
     exp.metadata_columns.append("drug_dose")
     res = exp.regress("drug_dose", level="unit", cv=4, seed=0)
     assert res.summary()["R2_pooled"] > 0.3
+
+
+def test_culture_ids_with_missing_keys(project):
+    exp = Experiment.from_project(project)
+    t = exp.recordings.copy()
+    t.loc[t.index[0], "chip_id"] = None
+    ids = exp.culture_ids(t)
+    assert ids.iloc[0] == t["well_id"].iloc[0] and ids.notna().all()

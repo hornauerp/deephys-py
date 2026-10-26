@@ -100,6 +100,12 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
         raise KeyError(f"Dose column {dose_column!r} not in the metadata: {exp.metadata_columns}")
     if query:
         units = units.query(query)
+    # Recordings without a dose (e.g. a washout without metadata) take no part; dropping them
+    # first also keeps each neuron in one culture.
+    dose_known = pd.to_numeric(units[dose_column], errors="coerce").notna()
+    if not dose_known.all():
+        log.info("%d unit rows without a dose are left out", int((~dose_known).sum()))
+        units = units[dose_known]
     units = units.assign(culture=exp.culture_ids(units, identity_keys).to_numpy(),
                          unit_key=units["well_id"].astype(str) + ":" + units["unit_id"].astype(int).astype(str))
     dur = exp.recordings.set_index("recording_id")["duration_s"]

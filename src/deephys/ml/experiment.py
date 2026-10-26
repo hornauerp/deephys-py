@@ -124,7 +124,8 @@ class Experiment:
         if len(keys) != len(identity_keys):
             log.warning("Identity keys %s not all present; cultures are wells", list(identity_keys))
             return table["well_id"].astype(str)
-        parts = table[keys].astype(str)
+        # astype(str) keeps missing values missing with pandas string dtypes: fill first
+        parts = table[keys].astype(object).where(table[keys].notna(), "").astype(str)
         ids = parts.agg("|".join, axis=1)
         missing = table[keys].isna().any(axis=1)
         return ids.where(~missing, table["well_id"].astype(str))
