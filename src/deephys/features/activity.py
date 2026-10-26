@@ -7,6 +7,7 @@ import pandas as pd
 from scipy.optimize import least_squares
 from scipy.signal import detrend, peak_prominences
 
+from .common import colon
 from .registry import FamilyParams, FamilyResult, FeatureContext, register
 
 ACTIVITY_COLUMNS = (
@@ -30,25 +31,7 @@ class RegularityParams(FamilyParams):
     n_peaks: int = 20
 
 
-def _colon(start: float, step: float, stop: float) -> np.ndarray:
-    """MATLAB ``start:step:stop`` with MATLAB's element values.
-
-    The first half is ``start + k*step``, the second half ``hi - k*step`` counted back from
-    ``hi = start + n*step``, and for even ``n`` the middle element is ``(start + hi) / 2``;
-    values on bin edges therefore round as in MATLAB, not as ``k*step``.
-    """
-    r = (stop - start) / step
-    n = int(np.floor(r + 3 * _EPS * max(1.0, abs(r))))
-    if n < 0:
-        return np.empty(0)
-    hi = start + n * step
-    out = np.empty(n + 1)
-    k = np.arange(n // 2 + 1)
-    out[k] = start + k * step
-    out[n - k] = hi - k * step
-    if n % 2 == 0:
-        out[n // 2] = (start + hi) / 2
-    return out
+_colon = colon  # MATLAB start:step:stop (deephys.features.common.colon)
 
 
 def _colon_edges(step: float, stop: float) -> np.ndarray:

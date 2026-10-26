@@ -21,28 +21,14 @@ import pandas as pd
 from numba import njit
 from scipy.special import erfcinv, ive
 
+from .common import colon  # noqa: F401 (re-exported)
+
 EPS = float(np.finfo(float).eps)
 
 
 # --------------------------------------------------------------------------------------------
 # small MATLAB-compatible helpers
 # --------------------------------------------------------------------------------------------
-
-def colon(start: float, step: float, stop: float) -> np.ndarray:
-    """MATLAB ``start:step:stop`` for ``step > 0`` (elements ``start + k * step``)."""
-    span = stop - start
-    if span < 0:
-        return np.empty(0)
-    tmp = np.round(span / step)
-    if abs(tmp * step - span) < 3.0 * EPS * max(abs(start), abs(stop)):
-        n = int(tmp)
-    else:
-        n = int(np.floor(span / step))
-    v = start + np.arange(n + 1) * step
-    if v[-1] > stop:
-        v[-1] = stop
-    return v
-
 
 def mround(x):
     """Round half away from zero."""

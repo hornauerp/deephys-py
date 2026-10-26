@@ -4,6 +4,43 @@ from __future__ import annotations
 
 import numpy as np
 
+_EPS = float(np.finfo(float).eps)
+
+
+def colon(start: float, step: float, stop: float) -> np.ndarray:
+    """MATLAB ``start:step:stop`` (``step > 0``) with MATLAB's element values.
+
+    The count is ``round((stop - start) / step)``, one less if that overshoots ``stop`` by more
+    than ``2 * eps * max(|start|, |stop|)``; the last element is ``stop`` itself when it lies
+    within that tolerance. The first half is ``start + k*step``, the second half ``last -
+    k*step`` counted back from the last element, and for an even count the middle element is
+    ``(start + last) / 2``. Values on bin edges therefore round as in MATLAB, not as
+    ``k*step``. (MATLAB's middle element of an even count occasionally differs from this by
+    one ulp; every other element is identical.)
+    """
+    tol = 2.0 * _EPS * max(abs(start), abs(stop))
+    if start == np.floor(start) and step == 1:
+        n = int(np.floor(stop) - start)
+    elif start == np.floor(start) and step == np.floor(step):
+        q = np.floor(start / step)
+        n = int(np.floor((stop - (start - q * step)) / step) - q)
+    else:
+        n = int(np.round((stop - start) / step))
+        if start + n * step - stop > tol:
+            n -= 1
+    if n < 0:
+        return np.empty(0)
+    last = start + n * step
+    if last - stop > -tol:
+        last = stop
+    out = np.empty(n + 1)
+    k = np.arange(n // 2 + 1)
+    out[k] = start + k * step
+    out[n - k] = last - k * step
+    if n % 2 == 0:
+        out[n // 2] = (start + last) / 2
+    return out
+
 
 def peak_waveforms(templates: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Reference channel, trough value and normalised waveform of each template.
