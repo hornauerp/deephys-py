@@ -168,6 +168,62 @@ class Experiment:
         return X, y, groups
 
 
+    # ---- machine learning ---------------------------------------------------------------
+    def _cross_validate(self, task: str, label: str, level: str, algorithm: str,
+                        normalization: str | Sequence[Any] | None, norm_var: str | None,
+                        cv: int, n_repeats: int, n_permutations: int, seed: int,
+                        identity_keys: Sequence[str], cv_level: str, query: str | None,
+                        features: Sequence[str] | None, unit_summary: Sequence[str],
+                        **model_kwargs):
+        from .cv import cross_validate_model
+        from .models import make_classifier, make_regressor
+        from .normalize import make_normalization
+
+        X, y, groups = self.matrix(level, label, features, identity_keys, cv_level, query, unit_summary)
+        if task == "regression":
+            y = y.astype(float)
+            est = make_regressor(algorithm, random_state=seed, **model_kwargs)
+        else:
+            est = make_classifier(algorithm, random_state=seed, **model_kwargs)
+        norm = make_normalization(normalization) if normalization else None
+        if norm_var is None:
+            norm_groups = "groups"
+        else:
+            table = self.recording_table(unit_summary) if level == "recording" else self.units
+            norm_groups = table.loc[X.index, norm_var].astype(str).to_numpy()
+        return cross_validate_model(X.to_numpy(), y.to_numpy(), groups.to_numpy(), est,
+                                    normalizer=norm, cv=cv, seed=seed, task=task,
+                                    norm_groups=norm_groups, n_repeats=n_repeats,
+                                    n_permutations=n_permutations, feature_names=list(X.columns))
+
+    def classify(self, label: str, level: str = "recording", algorithm: str = "rf",
+                 normalization: str | Sequence[Any] | None = None, norm_var: str | None = None,
+                 cv: int = 5, n_repeats: int = 1, n_permutations: int = 0, seed: int = 0,
+                 identity_keys: Sequence[str] = ("chip_id", "plating_date"), cv_level: str = "culture",
+                 query: str | None = None, features: Sequence[str] | None = None,
+                 unit_summary: Sequence[str] = (), **model_kwargs):
+        """Grouped cross-validated classification of ``label`` (see ``ml.cv.cross_validate_model``).
+
+        Normalisation (e.g. ``"group_then_global"``, ``"combat_then_global"``) is fitted inside
+        each training fold; its groups are the CV groups unless ``norm_var`` names a metadata
+        column (e.g. a plate or batch column).
+        """
+        return self._cross_validate("classification", label, level, algorithm, normalization,
+                                    norm_var, cv, n_repeats, n_permutations, seed, identity_keys,
+                                    cv_level, query, features, unit_summary, **model_kwargs)
+
+    def regress(self, label: str, level: str = "recording", algorithm: str = "rf",
+                normalization: str | Sequence[Any] | None = None, norm_var: str | None = None,
+                cv: int = 5, n_repeats: int = 1, n_permutations: int = 0, seed: int = 0,
+                identity_keys: Sequence[str] = ("chip_id", "plating_date"), cv_level: str = "culture",
+                query: str | None = None, features: Sequence[str] | None = None,
+                unit_summary: Sequence[str] = (), **model_kwargs):
+        """Grouped cross-validated regression of ``label``; arguments as :meth:`classify`."""
+        return self._cross_validate("regression", label, level, algorithm, normalization,
+                                    norm_var, cv, n_repeats, n_permutations, seed, identity_keys,
+                                    cv_level, query, features, unit_summary, **model_kwargs)
+
+
 def _order(df: pd.DataFrame, meta_cols: list[str], unit: bool) -> pd.DataFrame:
     if df.empty:
         return df

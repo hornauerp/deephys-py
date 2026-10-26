@@ -74,3 +74,59 @@ def test_matrix_groups_cultures(project):
     assert len(Xq) == 3
     with pytest.raises(KeyError):
         exp.matrix("recording", label="genotype")
+
+
+def _signal_project(root, n_cultures=8, seed=0):
+    """Cultures with ctrl/drug segments; drug raises FiringRate, plate shifts everything."""
+    rng = np.random.default_rng(seed)
+    for c in range(n_cultures):
+        folder = root / "wells" / f"w{c}"
+        (folder / "features").mkdir(parents=True)
+        plate_shift = 3.0 * (c % 2)
+        units, nets = [], []
+        for seg, cond in enumerate(["ctrl", "drug"]):
+            for u in range(12):
+                units.append({"segment_index": seg, "window_index": 0, "unit_id": u,
+                              "FiringRate": plate_shift + (1.5 if cond == "drug" else 0) + rng.normal(0, 0.5),
+                              "Noise": rng.normal()})
+            nets.append({"segment_index": seg, "window_index": 0, "duration_s": 600.0,
+                         "PeakFR": plate_shift + rng.normal()})
+        pd.DataFrame(units).to_parquet(folder / "features" / "units.parquet")
+        pd.DataFrame(nets).to_parquet(folder / "features" / "network.parquet")
+        well = {"session": "251020", "chip_id": f"C{c}", "stream_id": "well000",
+                "metadata": [{"condition": cond, "plating_date": "2025-10-01",
+                              "extra": {"plate": f"P{c % 2}"}} for cond in ["ctrl", "drug"]]}
+        (folder / "manifest.json").write_text(json.dumps({
+            "schema": 1, "well_id": f"w{c}", "config": {"well": well},
+            "stages": {"features": {"status": "done", "outputs": {
+                "units_file": "features/units.parquet", "network_file": "features/network.parquet"}}}}))
+    return root
+
+
+def test_classify_end_to_end_with_normalisation(tmp_path):
+    exp = Experiment.from_project(_signal_project(tmp_path))
+    res = exp.classify("condition", level="unit", normalization="combat_then_global",
+                       norm_var="plate", cv=4, seed=1)
+    assert res.summary()["balanced_accuracy"] > 0.8
+    # Cultures are never split across folds
+    _, _, groups = exp.matrix("unit", label="condition")
+    pred = res.predictions()
+    pred["culture"] = groups.to_numpy()[pred["Row"].to_numpy()]
+    assert pred.groupby("culture")["Fold"].nunique().max() == 1
+
+
+def test_classify_random_labels_stays_at_chance(tmp_path):
+    exp = Experiment.from_project(_signal_project(tmp_path, seed=3))
+    rng = np.random.default_rng(0)
+    exp.units["random"] = rng.choice(["a", "b"], size=len(exp.units))
+    exp.metadata_columns.append("random")
+    res = exp.classify("random", level="unit", normalization="group_then_global", cv=4, seed=2)
+    assert abs(res.summary()["balanced_accuracy"] - 0.5) < 0.12
+
+
+def test_regress_runs(tmp_path):
+    exp = Experiment.from_project(_signal_project(tmp_path))
+    exp.units["drug_dose"] = (exp.units["condition"] == "drug").astype(float)
+    exp.metadata_columns.append("drug_dose")
+    res = exp.regress("drug_dose", level="unit", cv=4, seed=0)
+    assert res.summary()["R2_pooled"] > 0.3

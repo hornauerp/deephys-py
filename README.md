@@ -53,6 +53,13 @@ Toolbox measures, vendored in `deephys.graph.bct`), written to
 `arrays_*.npz` (ACGs, aligned waveforms). Families and their parameters are set under
 `features:` in the configuration.
 
+Across wells, `deephys.ml.experiment.Experiment.from_project(<project>)` collects unit and
+network tables with their metadata; `classify` / `regress` run grouped cross-validation
+(cultures stay in one fold) with normalisation fitted inside the folds (`deephys.ml.normalize`:
+group z-score, ComBat, bridge), DeePhys's estimator settings (`deephys.ml.models`),
+permutation tests and importance. `deephys.ml.stats` has MATLAB-equivalent rank and t tests,
+FDR/Holm corrections and linear mixed models with Satterthwaite degrees of freedom.
+
 Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`) and may set
 `plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
 `analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.
