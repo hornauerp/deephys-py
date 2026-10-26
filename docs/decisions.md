@@ -18,6 +18,7 @@ bumps the affected stage or feature version.
 | 11 | Brain Connectivity Toolbox measures | Vendored ports checked against the golden files | default |
 | 12 | Cell-type ACG smoothing | None by default; MATLAB's label-free automatic width stays available as `acg_smoothing="auto"`. On baseline ACGs from full parent sortings, smoothing (automatic, 1 ms or 1.5 ms) separated independently validated inhibitory and excitatory responders less well than unsmoothed ACGs | default |
 | 13 | catch22 | `pycatch22` v1 (a dependency; family on by default), columns named by its v1.0 feature names. MATLAB DeePhys vendors catch22 before v1.0: eight features had other names, and several are defined differently since v1.0 (matching hctsa), so the old names are not reused | default |
+| 14 | Published cell-type method | Kept outside the default pipeline in `deephys.celltype.published` (`published_2026()`, extra `published`): supervised UMAP (umap-learn), isolation-forest seeds, distance counterexamples, with the reference run's parameters. umap-learn is not MATLAB's UMAP, so labels agree only approximately | default |
 
 ## Conventions
 

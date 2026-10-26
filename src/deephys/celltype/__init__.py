@@ -16,4 +16,8 @@ Shared conventions: one row per neuron, identified by ``unit_key`` = ``"<well_id
 (segments of one sorting share their neurons); arrays are row-aligned with that order;
 labels 1 = excitatory, 2 = inhibitory, NaN = unclassified; random draws use
 ``deephys.pipeline.rng.make_rng`` with the stage name as key.
+
+Legacy alternative (optional, needs ``umap-learn``): ``published`` implements the
+``published_2026`` method (isolation forest + supervised UMAP); ``published.published_2026()``
+returns its parameters and ``published.run_published`` runs it.
 """

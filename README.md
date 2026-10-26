@@ -29,7 +29,8 @@ with Kilosort 4, curated with Bombcell, analysed (SortingAnalyzer, templates in 
 back into segments and analysis windows. Each well gets `<project>/wells/<well_id>/` with a
 `manifest.json`; reruns skip stages whose inputs and parameters are unchanged, and
 `<project>/deephys.sqlite` indexes all wells. If the analysis environment has no Kilosort,
-set `runner.sorting_python` to the sorting environment's interpreter.
+set `runner.sorting_python` to the sorting environment's interpreter. On a SLURM cluster,
+`runner.mode: slurm` submits one job array per stage instead (see `docs/cluster.md`).
 
 Existing Kilosort sortings whose raw data are not available:
 
@@ -72,9 +73,9 @@ Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`
 | `deephys.acquisition` | discover raw files, metadata, load/window/concatenate, sort, curate, analyze, split |
 | `deephys.model` | typed unit/network tables and unit links |
 | `deephys.features` | feature registry and feature families |
-| `deephys.pipeline` | stages, manifest, content-addressed cache, runners |
+| `deephys.pipeline` | stages, manifest, content-addressed cache, local and SLURM runners |
 | `deephys.ml` | normalisation, cross-validation, estimators, importance |
-| `deephys.celltype` | responders, graph, seeds, label propagation, composition |
+| `deephys.celltype` | responders, graph, seeds, label propagation, composition; the published method (`celltype.published`, extra `published`) |
 | `deephys.ei` | E/I analyses |
 | `deephys.plotting` | figures from returned diagnostics |
 | `deephys.config` | validated configuration and presets |
