@@ -10,13 +10,11 @@ process started with the interpreter of the environment it needs, with
 from __future__ import annotations
 
 import importlib.util
-import json
 import logging
 import os
 import queue
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +26,7 @@ from typing import Any
 from ..config.schema import RunConfig, dump_config
 from .manifest import Manifest
 from .stages import Stage, StageContext, run_well
+from .worker import run_in_worker
 from .workflow import WellPlan, get_stages
 
 log = logging.getLogger(__name__)
@@ -115,23 +114,7 @@ class LocalRunner:
                 env = dict(os.environ)
                 if gpu is not None:
                     env["CUDA_VISIBLE_DEVICES"] = str(gpu)
-                fd, result = tempfile.mkstemp(dir=ctx.folder, prefix=f".{stage.name}-", suffix=".json")
-                os.close(fd)
-                log_path = ctx.folder / "logs" / f"{stage.name}.log"
-                log_path.parent.mkdir(exist_ok=True)
-                try:
-                    with open(log_path, "w", encoding="utf-8") as logf:
-                        proc = subprocess.run(
-                            [python, "-m", "deephys.pipeline.worker", str(ctx.folder), stage.name,
-                             result], env=env, stdout=logf, stderr=subprocess.STDOUT)
-                    text = Path(result).read_text(encoding="utf-8")
-                    payload = json.loads(text) if text.strip() else {
-                        "ok": False, "error": f"worker exited with code {proc.returncode}"}
-                finally:
-                    os.unlink(result)
-            if not payload.get("ok"):
-                raise RuntimeError(f"{payload.get('error')} (log: {log_path})")
-            return payload["outputs"]
+                return run_in_worker(python, ctx.folder, stage.name, env)
 
         return replace(stage, fn=inline if mode == "inline" else in_subprocess)
 

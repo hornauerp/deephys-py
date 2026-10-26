@@ -89,3 +89,19 @@ class PathMapper:
     def remap(self, path: str | Path) -> Path:
         """Translate an absolute path from any platform to this platform."""
         return self.resolve(self.to_rooted(path))
+
+
+def localize(path: str | Path, mapper: PathMapper) -> Path:
+    """``path`` on this platform: absolute paths of another platform go through the roots.
+
+    Paths that are already native, relative, or under no configured root are returned
+    unchanged.
+    """
+    p = _pure(str(path))
+    native = PureWindowsPath if mapper.platform == "windows" else PurePosixPath
+    if isinstance(p, native) or not p.is_absolute():
+        return Path(path)
+    try:
+        return mapper.remap(path)
+    except (ValueError, KeyError):
+        return Path(path)

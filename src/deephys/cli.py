@@ -44,6 +44,8 @@ def _parser() -> argparse.ArgumentParser:
                            help="existing Kilosort output to use instead of sorting (one well)")
             r.add_argument("--inline", action="store_true",
                            help="run stages in this process (debugging)")
+            r.add_argument("--wait", action="store_true",
+                           help="slurm mode: block until all jobs ended and report per well")
 
     i = sub.add_parser("import", help="existing Kilosort sortings, without raw data")
     i.add_argument("sorter_path", help="sorter folder, a folder to search, or a glob")
@@ -55,6 +57,8 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--from", dest="start_from", choices=STAGE_ORDER)
     i.add_argument("--stop-after", choices=STAGE_ORDER)
     i.add_argument("--inline", action="store_true", help="run stages in this process")
+    i.add_argument("--wait", action="store_true",
+                   help="slurm mode: block until all jobs ended and report per well")
     return p
 
 
@@ -64,9 +68,23 @@ def _run_plans(args, config, plans, sorter_folders=None) -> int:
     if args.inline:
         config = config.model_copy(update={"runner": config.runner.model_copy(
             update={"mode": "inline"})})
-    results = LocalRunner(config, args.out).run(plans, start_from=args.start_from,
-                                                stop_after=args.stop_after,
-                                                sorter_folders=sorter_folders)
+    if config.runner.mode == "slurm":
+        from .pipeline.slurm import SlurmRunner
+
+        submission = SlurmRunner(config, args.out).submit(
+            plans, start_from=args.start_from, stop_after=args.stop_after,
+            sorter_folders=sorter_folders)
+        logging.getLogger(__name__).info("Submitted jobs: %s", submission.job_ids())
+        if not args.wait:
+            json.dump({"jobs": submission.job_ids(), "not_submitted": submission.skipped},
+                      sys.stdout, indent=2)
+            sys.stdout.write("\n")
+            return 0
+        results = submission.wait()
+    else:
+        results = LocalRunner(config, args.out).run(plans, start_from=args.start_from,
+                                                    stop_after=args.stop_after,
+                                                    sorter_folders=sorter_folders)
     summary = summarize(results)
     json.dump(summary, sys.stdout, indent=2)
     sys.stdout.write("\n")
@@ -85,11 +103,37 @@ def _check_out(out: Path, raw_path: str, sorter_folder: str | None) -> None:
             raise SystemExit(f"--out {out} lies inside the input folder {base}")
 
 
+def _localize(config, args):
+    """Map paths written for another operating system (e.g. on Windows) via ``roots``."""
+    from .pipeline.paths import PathMapper, localize
+
+    mapper = PathMapper(config.roots)
+    for name in ("raw_path", "sorter_path", "metadata", "out", "sorter_folder"):
+        value = getattr(args, name, None)
+        if value and not any(ch in value for ch in "*?["):
+            setattr(args, name, str(localize(value, mapper)))
+    runner = {}
+    if config.runner.sorting_python:
+        runner["sorting_python"] = localize(config.runner.sorting_python, mapper)
+    if config.runner.slurm.log_folder:
+        runner["slurm"] = config.runner.slurm.model_copy(
+            update={"log_folder": localize(config.runner.slurm.log_folder, mapper)})
+    update = {"runner": config.runner.model_copy(update=runner)} if runner else {}
+    for section, field in (("sorting", "scratch"), ("curation", "bombcell_params")):
+        sec = getattr(config, section)
+        if getattr(sec, field):
+            update[section] = sec.model_copy(
+                update={field: localize(getattr(sec, field), mapper)})
+    return config.model_copy(update=update)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = load_config(args.config, args.preset)
+    if config.runner.mode == "slurm" and config.roots:
+        config = _localize(config, args)
     if args.command == "config":
         json.dump(dump_config(config), sys.stdout, indent=2)
         sys.stdout.write("\n")

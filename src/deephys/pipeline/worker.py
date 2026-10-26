@@ -11,8 +11,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+import subprocess
 import sys
+import tempfile
 import traceback
+from collections.abc import Mapping
 from pathlib import Path
 
 from ..config.schema import RunConfig
@@ -34,6 +38,37 @@ def run_stage(folder: Path, stage_name: str) -> dict:
         upstream[dep] = rec.outputs
     ctx = StageContext(manifest.well_id, folder, config, stage.params(config), manifest, upstream)
     return stage.fn(ctx) or {}
+
+
+def run_in_worker(python: str, folder: Path, stage_name: str,
+                  env: Mapping[str, str] | None = None) -> dict:
+    """Run one stage in a worker process of ``python``; returns its outputs.
+
+    The worker's log goes to ``folder/logs/<stage>.log``.
+
+    Raises
+    ------
+    RuntimeError
+        If the worker reports an error or dies without a result.
+    """
+    fd, result = tempfile.mkstemp(dir=folder, prefix=f".{stage_name}-", suffix=".json")
+    os.close(fd)
+    log_path = folder / "logs" / f"{stage_name}.log"
+    log_path.parent.mkdir(exist_ok=True)
+    try:
+        with open(log_path, "w", encoding="utf-8") as logf:
+            proc = subprocess.run(
+                [python, "-m", "deephys.pipeline.worker", str(folder), stage_name, result],
+                env=dict(os.environ) if env is None else dict(env), stdout=logf,
+                stderr=subprocess.STDOUT)
+        text = Path(result).read_text(encoding="utf-8")
+        payload = json.loads(text) if text.strip() else {
+            "ok": False, "error": f"worker exited with code {proc.returncode}"}
+    finally:
+        os.unlink(result)
+    if not payload.get("ok"):
+        raise RuntimeError(f"{payload.get('error')} (log: {log_path})")
+    return payload["outputs"]
 
 
 def main(argv: list[str] | None = None) -> int:

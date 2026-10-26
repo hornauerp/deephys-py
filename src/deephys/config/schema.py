@@ -7,6 +7,7 @@ Feature, ML and cell-type sections are added with their phases.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -80,6 +81,78 @@ class AcquisitionConfig(_Strict):
     remove_saturated: bool = True
 
 
+class SlurmResources(_Strict):
+    """Resources of one stage's array tasks (one task per well)."""
+
+    cpus: int = Field(default=1, ge=1)
+    mem_gb: float = Field(default=8.0, gt=0)
+    # sbatch time limit: "MM", "HH:MM:SS" or "D-HH:MM:SS".
+    time: str = "01:00:00"
+    gpus: int = Field(default=0, ge=0)
+    tmp_gb: float | None = Field(default=None, gt=0)  # node-local scratch (sbatch --tmp)
+
+    @model_validator(mode="after")
+    def _check_time(self) -> SlurmResources:
+        time_to_minutes(self.time)
+        return self
+
+
+def time_to_minutes(value: str) -> int:
+    """Minutes of an sbatch time limit (``MM``, ``HH:MM:SS`` or ``D-HH:MM:SS``), rounded up."""
+    m = re.fullmatch(r"(?:(\d+)-)?(\d+)(?::(\d+)(?::(\d+))?)?", value.strip())
+    if m is None:
+        raise ValueError(f"Invalid time limit {value!r}; use MM, HH:MM:SS or D-HH:MM:SS")
+    has_days = m.group(1) is not None
+    days = int(m.group(1) or 0)
+    a, b, c = (int(x) if x is not None else None for x in m.groups()[1:])
+    if has_days:  # D-HH, D-HH:MM or D-HH:MM:SS
+        h, mi, sec = a, b or 0, c or 0
+    elif b is None:  # MM
+        h, mi, sec = 0, a, 0
+    elif c is None:  # MM:SS
+        h, mi, sec = 0, a, b
+    else:  # HH:MM:SS
+        h, mi, sec = a, b, c
+    total = days * 1440 + h * 60 + mi + (1 if sec else 0)
+    if total <= 0:
+        raise ValueError(f"Time limit {value!r} must be positive")
+    return total
+
+
+class SlurmPartitions(_Strict):
+    gpu: str | None = None  # sorting; None: the cluster's default partition
+    cpu: str | None = None  # all other stages
+
+
+class SlurmStageResources(_Strict):
+    """Per-stage resources; sorting needs a GPU and scratch, the rest runs on CPUs."""
+
+    prepare: SlurmResources = SlurmResources(cpus=2, mem_gb=8, time="02:00:00")
+    sort: SlurmResources = SlurmResources(cpus=8, mem_gb=64, time="12:00:00", gpus=1)
+    curate: SlurmResources = SlurmResources(cpus=4, mem_gb=32, time="04:00:00")
+    analyze: SlurmResources = SlurmResources(cpus=4, mem_gb=32, time="04:00:00")
+    split: SlurmResources = SlurmResources(cpus=2, mem_gb=16, time="02:00:00")
+    features: SlurmResources = SlurmResources(cpus=4, mem_gb=32, time="04:00:00")
+
+
+class SlurmConfig(_Strict):
+    """Job arrays on a SLURM cluster (``runner.mode: slurm``, needs the ``slurm`` extra)."""
+
+    partitions: SlurmPartitions = SlurmPartitions()
+    resources: SlurmStageResources = SlurmStageResources()
+    account: str | None = None
+    qos: str | None = None
+    # Further sbatch options as {name: value}, e.g. {"constraint": "a100"}; they override the
+    # options set above.
+    extra_sbatch: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    # Maximum number of array tasks of one stage running at once (sbatch --array=..%N).
+    array_parallelism: int = Field(default=16, ge=1)
+    # Folder for submission files and job logs; None: "slurm" in the project's output folder.
+    log_folder: Path | None = None
+    # Shell lines run before the task, e.g. "module load cuda" or "source activate deephys".
+    setup: tuple[str, ...] = ()
+
+
 class RunnerConfig(_Strict):
     gpus: tuple[int, ...] | Literal["auto"] = "auto"
     cpu_workers: int = Field(default=2, ge=1)
@@ -88,7 +161,9 @@ class RunnerConfig(_Strict):
     sorting_python: Path | None = None
     # "subprocess": each stage runs in its own process (isolates GPU memory and crashes);
     # "inline": in this process, for debugging and tests.
-    mode: Literal["subprocess", "inline"] = "subprocess"
+    # "slurm": one job array per stage on a cluster (see ``slurm``).
+    mode: Literal["subprocess", "inline", "slurm"] = "subprocess"
+    slurm: SlurmConfig = SlurmConfig()
 
 
 class RunConfig(_Strict):
