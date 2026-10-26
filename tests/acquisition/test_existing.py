@@ -151,8 +151,16 @@ def test_find_segments_clusters_unit_key_with_merge(tmp_path):
 def test_find_segments_length_from_segment_n_samples(tmp_path):
     s = write_existing_sorting(tmp_path / "w" / "sorter_output", recording_json=False)
     info = ex.inspect_sorter_folder(s.folder)
-    with pytest.raises(ValueError, match="length unknown"):
-        ex.find_segments(info)
+    # Nothing stored: segments end where the next begins, the last at the whole second after
+    # its last spike.
+    table, how = ex.find_segments(info)
+    assert "consecutive offsets" in how
+    starts = [g.start_frame for g in table.segments]
+    assert starts == s.offsets
+    assert [g.end_frame for g in table.segments[:-1]] == starts[1:]
+    last = np.load(s.folder / f"segment_{len(s.offsets) - 1}" / "spike_times.npy").max()
+    n_last = table.segments[-1].end_frame - table.segments[-1].start_frame
+    assert n_last % int(info.sampling_frequency) == 0 and n_last > last
     for i, ln in enumerate(s.lengths):
         p = s.folder / f"segment_{i}" / "params.py"
         p.write_text(p.read_text() + f"n_samples = {ln}\n")

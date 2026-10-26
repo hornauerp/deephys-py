@@ -101,7 +101,7 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
         inputs, windows, seg_meta = [], {}, []
         for seg, (_, _, _, raw, rec_name, h5, meta) in enumerate(members):
             inputs.append({
-                "path": str(Path(raw.path).resolve()),
+                "path": str(Path(raw.path).absolute()),
                 "stream_id": stream_id,
                 "rec_name": rec_name,
                 "identity": file_identity(raw.path, extra={k: h5.get(k) for k in (

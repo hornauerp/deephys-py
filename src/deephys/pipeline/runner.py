@@ -147,7 +147,7 @@ class LocalRunner:
         manifest.inputs = plan.inputs
         info = plan.info()
         if sorter_folder is not None:
-            info["sorter_folder"] = str(Path(sorter_folder).resolve())
+            info["sorter_folder"] = str(Path(sorter_folder).absolute())
         manifest.config = {"run": dump_config(self.config), "well": info}
         manifest.save(folder)
         stages = [self._wrap(s) for s in get_stages(plan.workflow)]

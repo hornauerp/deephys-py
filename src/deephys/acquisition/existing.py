@@ -57,12 +57,12 @@ def find_sorter_folders(path: str | Path) -> list[Path]:
         if not root.is_dir():
             continue
         if is_sorter_folder(root):
-            found.append(root.resolve())
+            found.append(root.absolute())
             continue
         for dirpath, dirnames, _ in os.walk(root):
             d = Path(dirpath)
             if is_sorter_folder(d):
-                found.append(d.resolve())
+                found.append(d.absolute())
                 dirnames[:] = []
             else:
                 dirnames.sort()
@@ -274,28 +274,36 @@ def find_segments(info: SorterFolderInfo, unit_key: UnitKey = "templates",
     if seg_folders:
         parent = load_spikes(info.path, unit_key)
         lengths = next((ls for ls in _frame_slice_lengths(info.path) if len(ls) == len(seg_folders)), None)
+        n_samples = [read_params_py(p).get("n_samples") for p in seg_folders]
+        children = [load_spikes(p, unit_key) for p in seg_folders]
+        source = "aligned segment folders"
+        if lengths is None and any(n is None for n in n_samples):
+            # A plain concatenation of whole recordings (no frame slices, no n_samples):
+            # each segment ends where the next begins; the last one ends at the whole second
+            # after its last spike, as MATLAB DeePhys sets the duration of such a folder.
+            offsets = [align_to_parent(parent, c) for c in children]
+            if any(o is None for o in offsets):
+                raise ValueError(f"{info.path}: a segment folder without spikes and no segment "
+                                 "lengths stored; pass explicit segments")
+            last = children[-1][0]
+            n_last = int(np.ceil((last[-1] + 1) / fs) * fs) if last.size else 0
+            lengths = [offsets[i + 1] - offsets[i] for i in range(len(offsets) - 1)] + [n_last]
+            source = "aligned segment folders (lengths from consecutive offsets; last from its last spike)"
         segs, prev_end = [], None
-        for i, p in enumerate(seg_folders):
-            child = load_spikes(p, unit_key)
+        for i, (p, child) in enumerate(zip(seg_folders, children)):
             offset = align_to_parent(parent, child)
             if offset is None:
                 if prev_end is None:
                     raise ValueError(f"{p}: no spikes, so its position in the sorting is unknown")
                 offset = prev_end
-            if lengths is not None:
-                n = lengths[i]
-            elif read_params_py(p).get("n_samples") is not None:
-                n = int(read_params_py(p)["n_samples"])
-            else:
-                raise ValueError(f"{p}: segment length unknown (no n_samples and no frame slices "
-                                 "in spikeinterface_recording.json); pass explicit segments")
+            n = lengths[i] if lengths is not None else int(n_samples[i])
             if child[0].size and child[0][-1] >= n:
                 raise ValueError(f"{p}: spikes beyond the segment length {n}")
             if prev_end is not None and offset < prev_end:
                 raise ValueError(f"{p}: overlaps the previous segment")
             segs.append(record(i, offset, offset + n, str(p)))
             prev_end = offset + n
-        return SegmentTable(tuple(segs)), "aligned segment folders"
+        return SegmentTable(tuple(segs)), source
 
     n = info.n_samples
     if n is None:
