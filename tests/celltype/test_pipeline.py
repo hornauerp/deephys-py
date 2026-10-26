@@ -94,3 +94,22 @@ def test_composition_close_to_truth(result):
     est = res.units.groupby("culture")["label_composition"].apply(lambda s: (s == 2).mean())
     true = truth.groupby(res.units["culture"]).apply(lambda s: (s == 2).mean())
     assert np.abs(est - true).max() < 0.1
+
+
+def test_unit_selection_bombcell_good_and_kilosort_good(tmp_path, caplog):
+    from deephys.celltype.pipeline import _unit_types
+
+    pd.DataFrame({"unit_id": [0, 1, 2, 3], "bc_unit_type": [1, 2, 1, ""],
+                  "ks_label": ["good", "good", "mua", "good"], "accepted": [True] * 4}).to_csv(
+        tmp_path / "unit_types.tsv", sep="\t", index=False)
+    stages = {"curate": {"outputs": {"unit_types_file": "unit_types.tsv"}}}
+    sel = _unit_types(tmp_path, stages, "w", (1,), True)
+    assert [u for u, v in sel.items() if v[0]] == [0]
+    assert sel[1][1:] == (2, "good") and sel[3][1] is None
+    assert _unit_types(tmp_path, stages, "w", None, False) is None
+    loose = _unit_types(tmp_path, stages, "w", (1, 2), False)
+    assert [u for u, v in loose.items() if v[0]] == [0, 1, 2]
+    # Without Kilosort labels only the Bombcell criterion applies
+    pd.DataFrame({"unit_id": [0, 1], "bc_unit_type": [1, 2], "ks_label": ["", ""],
+                  "accepted": [True, True]}).to_csv(tmp_path / "unit_types.tsv", sep="\t", index=False)
+    assert [u for u, v in _unit_types(tmp_path, stages, "w", (1,), True).items() if v[0]] == [0]

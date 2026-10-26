@@ -79,14 +79,25 @@ class CellTypeResult:
 # ---- inputs from a project -----------------------------------------------------------------
 def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float | None = None,
                     identity_keys: Sequence[str] = ("chip_id", "plating_date"),
-                    norm_column: str | None = "chip_id", query: str | None = None) -> CellTypeInputs:
+                    norm_column: str | None = "chip_id", query: str | None = None,
+                    accepted_types: Sequence[int] | None = (1,),
+                    require_ks_good: bool = True) -> CellTypeInputs:
     """Collect pipeline inputs from a processed project.
 
     ``dose_column``: metadata column with the perturbation level of each recording (the
     MATLAB GroupingVar, e.g. a concentration). The baseline recording of a well is the one with
     ``baseline_dose`` (default: its lowest dose); its waveforms, ACGs and spike trains define
     the neurons' features, so the features stay free of the perturbation. ``query`` filters
-    unit rows (pandas query) before anything else.
+    unit rows (pandas query) before anything else. ``norm_column`` is a metadata column, or
+    ``"culture"`` for one normalisation group per culture.
+
+    Unit selection for the cell-type step is stricter than for features: by default only units
+    that Bombcell calls good (``accepted_types=(1,)``) and Kilosort labels good
+    (``require_ks_good``), as in the published method. Units with few spikes or multi-unit
+    activity carry little cell-type information; after propagation from balanced seeds they
+    sit near P = 0.5 and about half of them would be called inhibitory. Wells without
+    Kilosort labels skip that criterion (with a warning). ``accepted_types=None`` keeps every
+    unit the curation stage accepted.
     """
     from ..acquisition.sort import load_sorting
     from ..acquisition.split import load_pieces
@@ -158,10 +169,11 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
         sorting, fs_w = piece_trains[(str(well_id), seg, win)]
         sr = 1.0 / float(np.median(np.diff(wf_t)))
         base_units = wr[wr["recording_id"] == base.name].drop_duplicates("unit_key")
+        types = _unit_types(folder, m, str(well_id), accepted_types, require_ks_good)
         for i, uid in enumerate(ids):
             ukey = f"{well_id}:{uid}"
             r = base_units[base_units["unit_key"] == ukey]
-            if r.empty:
+            if r.empty or (types is not None and not types.get(int(uid), (False,))[0]):
                 continue
             t = np.asarray(sorting.get_unit_spike_train(int(uid)), dtype=np.int64) / fs_w
             # Raw pair counts, as MATLAB's computeACG gives them: the automatic smoothing scales
@@ -169,11 +181,17 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
             # (as stored by the acg feature family) would distort it.
             acg_counts = compute_acg(t, b, lag, fs_w)
             row = r.iloc[0]
+            if norm_column == "culture":
+                norm_group = str(row["culture"])
+            elif norm_column and norm_column in units.columns:
+                norm_group = str(units.loc[r.index[0], norm_column])
+            else:
+                norm_group = None
+            bc, ks = (types or {}).get(int(uid), (True, None, None))[1:] if types else (None, None)
             rows.append({"unit_key": ukey, "well_id": str(well_id), "unit_id": int(uid),
                          "culture": row["culture"], "baseline_recording": base.name,
-                         "norm_group": (str(units.loc[r.index[0], norm_column])
-                                        if norm_column and norm_column in units.columns else None),
-                         "n_spikes": int(t.size)})
+                         "norm_group": norm_group, "n_spikes": int(t.size),
+                         "bc_unit_type": bc, "ks_label": ks})
             wfs.append(wf[i]), srs.append(sr), acgs.append(acg_counts), trains.append(t)
     if not rows:
         raise ValueError("No baseline units found")
@@ -202,6 +220,26 @@ def assemble_inputs(root: str | Path, dose_column: str, *, baseline_dose: float 
                           waveform_sr=np.asarray(srs), acgs=np.asarray(acgs, dtype=float),
                           acg_bin_size=float(acg_bin), acg_lag=float(acg_lag), spike_trains=trains,
                           counts=counts)
+
+
+def _unit_types(folder: Path, stages: dict, well_id: str, accepted_types, require_ks_good: bool):
+    """{unit_id: (selected, bombcell code, kilosort label)} from the curation table, or None."""
+    if accepted_types is None and not require_ks_good:
+        return None
+    t = pd.read_csv(folder / stages["curate"]["outputs"]["unit_types_file"], sep="\t",
+                    keep_default_na=False)
+    code = pd.to_numeric(t["bc_unit_type"], errors="coerce")
+    ks = t["ks_label"].astype(str).str.strip().str.lower()
+    sel = pd.Series(True, index=t.index)
+    if accepted_types is not None:
+        sel &= code.isin(list(accepted_types))
+    if require_ks_good:
+        if (ks == "").all():
+            log.warning("%s: no Kilosort labels; the Kilosort criterion is skipped", well_id)
+        else:
+            sel &= ks == "good"
+    return {int(u): (bool(s), None if np.isnan(c) else int(c), k or None)
+            for u, s, c, k in zip(t["unit_id"], sel, code, ks)}
 
 
 # ---- the pipeline ---------------------------------------------------------------------------
