@@ -94,6 +94,17 @@ eia.compute_activity(); eia.compute_correlations()
 training feature space; `deephys.celltype.external.classify_external` labels them through the
 joint graph, with `infer_external_cutoff` for a label-free threshold.
 
+## Figures
+
+`deephys.plotting` (extra `plots`) draws from the returned results; every function takes an
+optional `ax` (or `fig`) and returns it:
+
+- `plot_embedding`, `plot_confusion`, `plot_importance`, `plot_regression`,
+  `plot_cluster_proportions`, `plot_cluster_features` (phenotyping, clustering);
+- `plot_waveforms_by_label`, `plot_acgs_by_label`, `plot_p_inhibitory` (cell types);
+- `plot_burst_ei`, `plot_burst_raster`, `plot_network_activity`, `plot_ei_traces` (E/I, as
+  the MATLAB EIAnalyzer plots).
+
 ## 7. Legacy data (tutorial 7)
 
 Existing sortings are imported with `deephys import`; segment folders of concatenated
