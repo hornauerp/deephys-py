@@ -74,6 +74,19 @@ result = run_celltype(inputs, candidate_cultures=[...])   # cultures whose units
 result.units[["label", "p_inhibitory", "seed", "label_composition"]]
 ```
 
+Cell-type-stratified recording features (MATLAB `computeCellTypeFeatures`) join the
+phenotyping tables as feature groups:
+
+```python
+exp_ct = exp.add_celltype_features(result)   # new Experiment; groups celltype_graph,
+r = exp_ct.classify("condition", features=["celltype_balance", "celltype_correlation"])
+```
+
+The groups are `celltype_graph` (E-E / I-I sub-networks and cross-type density of the CCG,
+STTC and DDC links), `celltype_balance`, `celltype_activity`, `celltype_burst` (burst E/I
+against firing-rate-matched random labels) and `celltype_correlation` (STTC within and
+between types). Graph and correlation groups need the `ccg` / `sttc` feature families.
+
 The published method is kept apart: `deephys.celltype.published.run_published` with
 `published_2026()` (extra `published`).
 

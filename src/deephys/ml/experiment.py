@@ -58,6 +58,7 @@ class Experiment:
     metadata_columns: list[str] = field(default_factory=list)
     # family -> {"unit": [...], "network": [...]}: the columns each feature family wrote
     feature_groups: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    root: Path | None = None  # project folder (set by ``from_project``)
 
     # ---- construction -------------------------------------------------------------------
     @classmethod
@@ -109,7 +110,47 @@ class Experiment:
         meta_cols = sorted(meta_cols | {"session", "chip_id", "stream_id"})
         units, recs = _numeric_metadata(units, meta_cols), _numeric_metadata(recs, meta_cols)
         return cls(_order(units, meta_cols, unit=True), _order(recs, meta_cols, unit=False), meta_cols,
-                   groups)
+                   groups, root)
+
+    def add_celltype_features(self, celltype, root: str | Path | None = None, **kwargs) -> Experiment:
+        """Experiment with the E / I stratified features added (MATLAB ``computeCellTypeFeatures``).
+
+        ``celltype``: a ``CellTypeResult`` or its ``units`` table; ``kwargs`` go to
+        :func:`deephys.celltype.stratified.celltype_recording_features` (``label_column``,
+        ``recordings``, ``groups``, ``seed`` ...). ``root``: the project folder (default: the one
+        this experiment was loaded from). Returns a **new** Experiment; this one is unchanged.
+        Cell-type columns of an earlier call are removed first (MATLAB ``removeCellTypeCols``), so
+        a new labelling replaces the old one; recordings outside ``recordings`` get NaN. The
+        feature groups ``celltype_graph``, ``celltype_balance``, ``celltype_activity``,
+        ``celltype_burst`` and ``celltype_correlation`` are registered, so that e.g.
+        ``matrix(features=["celltype_balance"])`` works.
+        """
+        from ..celltype.stratified import (CELLTYPE_GROUPS, celltype_column_names,
+                                           celltype_recording_features, is_celltype_column)
+
+        root = Path(root) if root is not None else self.root
+        if root is None:
+            raise ValueError("The project folder is unknown; pass root=")
+        net, unit = celltype_recording_features(root, celltype, experiment=self, **kwargs)
+        groups = {k: {"unit": list(v["unit"]), "network": list(v["network"])}
+                  for k, v in self.feature_groups.items() if not k.startswith("celltype_")}
+        old = {c for k, v in self.feature_groups.items() if k.startswith("celltype_")
+               for lvl in v.values() for c in lvl}
+
+        def strip(df):
+            return df.drop(columns=[c for c in df.columns if c in old or is_celltype_column(c)])
+
+        recs = strip(self.recordings).merge(net, on="recording_id", how="left")
+        units = (strip(self.units).merge(unit, on=["recording_id", "unit_id"], how="left")
+                 if not self.units.empty else self.units.copy())
+        algs = [a for a in ("CCG", "STTC", "DDC") if any(c.endswith(f"_{a}_EE") for c in net.columns)]
+        for g in kwargs.get("groups", CELLTYPE_GROUPS):
+            nw, un = celltype_column_names(g, algs or ["CCG", "STTC"])
+            groups[f"celltype_{g}"] = {"unit": [c for c in un if c in units.columns],
+                                       "network": [c for c in nw if c in recs.columns]}
+        return Experiment(_order(units, self.metadata_columns, unit=True),
+                          _order(recs, self.metadata_columns, unit=False),
+                          list(self.metadata_columns), groups, self.root)
 
     # ---- views --------------------------------------------------------------------------
     def feature_columns(self, level: str = "recording") -> list[str]:
