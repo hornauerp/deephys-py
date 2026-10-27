@@ -115,6 +115,9 @@ def _read_params_py(path: Path) -> dict[str, Any]:
     return out
 
 
+_KS4_SPIKE_WIDTH = 61  # template length Bombcell's Kilosort 4 defaults are made for
+
+
 def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, int]:
     """Bombcell's template windows for the sorter's template length and trough position.
 
@@ -122,7 +125,10 @@ def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, i
     raw waveforms of 61 samples and a baseline window over the first 10 samples, which ends
     halfway to the trough. Templates of another length (e.g. at a lower sampling rate) put
     the trough inside that window and every unit fails the baseline-flatness criterion, so
-    the same proportions are taken from ``ops.npy``. Empty if the geometry is unknown.
+    the same proportions are taken from ``ops.npy``. The non-somatic width thresholds are
+    sample counts as well (4 and 5 samples for 61-sample templates); they are scaled by the
+    template length with Bombcell's own rule for other spike widths (at least 2 and 3
+    samples). Empty if the geometry is unknown.
     """
     ops_file = sorter_folder / "ops.npy"
     if kilosort_version < 4 or not ops_file.is_file():
@@ -132,8 +138,11 @@ def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, i
     if nt is None or nt0min is None:
         return {}
     half = max(1, int(nt0min) // 2)
+    scale = int(nt) / _KS4_SPIKE_WIDTH
     return {"spike_width": int(nt), "waveform_baseline_window_start": 0,
-            "waveform_baseline_window_stop": half, "waveformBaselineNoiseWindow": half}
+            "waveform_baseline_window_stop": half, "waveformBaselineNoiseWindow": half,
+            "minWidthFirstPeak_nonSomatic": max(2, round(4 * scale)),
+            "minWidthMainTrough_nonSomatic": max(3, round(5 * scale))}
 
 
 def _ks_labels(sorter_folder: Path) -> dict[int, str]:

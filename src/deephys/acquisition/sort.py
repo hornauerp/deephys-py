@@ -15,7 +15,7 @@ from typing import Any
 
 from spikeinterface.core import BaseRecording, BaseSorting
 
-from deephys.acquisition.presets import KilosortPreset, get_preset
+from deephys.acquisition.presets import KilosortPreset, electrode_pitch, get_preset
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +58,12 @@ def resolve_params(
     overrides: dict[str, Any] | None = None,
     use_binary_file: bool = True,
     keep_binary: bool = False,
+    channel_locations=None,
 ) -> dict[str, Any]:
     """Sorter parameters for a recording with sampling rate ``fs`` (Hz).
+
+    ``channel_locations`` (µm) let the preset adapt the template spacing to a sparse
+    electrode selection (``KilosortPreset.adapt_to_pitch``).
 
     The preset's export options (``use_binary_file``, ``delete_recording_dat``, ``n_jobs``,
     ``pool_engine``, ``chunk_duration``) are parameters of the SpikeInterface Kilosort 4
@@ -74,7 +78,11 @@ def resolve_params(
     """
     if isinstance(preset, str):
         preset = get_preset(preset)
-    params = preset.to_kilosort_params(fs)
+    pitch = electrode_pitch(channel_locations) if channel_locations is not None else None
+    params = preset.to_kilosort_params(fs, pitch)
+    if pitch is not None and preset.dmin is not None and params.get("dmin") != preset.dmin:
+        logger.info("Electrode pitch %.1f um: template spacing dmin = dminx = %.1f um", pitch,
+                    params["dmin"])
     params["use_binary_file"] = use_binary_file
     params["delete_recording_dat"] = not keep_binary
     params.update(overrides or {})
@@ -177,7 +185,8 @@ def run_sort(
 
     folder = Path(folder)
     params = resolve_params(
-        recording.get_sampling_frequency(), preset, overrides, use_binary_file, keep_binary
+        recording.get_sampling_frequency(), preset, overrides, use_binary_file, keep_binary,
+        channel_locations=recording.get_channel_locations(),
     )
     folder.mkdir(parents=True, exist_ok=True)
     work_root = Path(scratch) / folder.parent.name / folder.name if scratch else folder

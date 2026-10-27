@@ -208,8 +208,11 @@ def test_template_windows_follow_kilosort_geometry(tmp_path, ks_folder, fake_bom
     p = fake_bombcell["run"]["param"]
     assert (p["spike_width"], p["waveform_baseline_window_start"], p["waveform_baseline_window_stop"],
             p["waveformBaselineNoiseWindow"]) == (61, 0, 10, 10)
+    assert (p["minWidthFirstPeak_nonSomatic"], p["minWidthMainTrough_nonSomatic"]) == (4, 5)
     # short templates (e.g. 10 kHz): the baseline window must end before the trough
     np.save(ks / "ops.npy", np.array({"nt": 21, "nt0min": 7}, dtype=object), allow_pickle=True)
     run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none")
     p = fake_bombcell["run"]["param"]
     assert p["spike_width"] == 21 and p["waveform_baseline_window_stop"] == 3 < 7
+    # the non-somatic width thresholds (samples) shrink with the template length, with floors
+    assert (p["minWidthFirstPeak_nonSomatic"], p["minWidthMainTrough_nonSomatic"]) == (2, 3)

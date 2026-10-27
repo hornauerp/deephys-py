@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+import numpy as np
+
 
 def _default_export() -> dict[str, Any]:
     # Export of the recording to a binary file for Kilosort (SpikeInterface sorter options).
@@ -31,6 +33,11 @@ class KilosortPreset:
         Drift correction (off for cultures on a chip).
     dmin, dminx
         Template centre spacing in µm (the electrode pitch).
+    adapt_to_pitch
+        Use the recording's electrode pitch for ``dmin`` / ``dminx`` when it is clearly coarser
+        than the preset's (sparse electrode selections). Kilosort places a template centre
+        every half spacing within reach of an electrode and compares every pair of centres, so
+        a dense spacing on a sparse layout multiplies the work without adding information.
     x_centers
         Number of template centre columns.
     block_channels
@@ -51,6 +58,7 @@ class KilosortPreset:
     do_correction: bool | None = None
     dmin: float | None = None
     dminx: float | None = None
+    adapt_to_pitch: bool = False
     x_centers: int | None = None
     block_channels: int | None = None
     nt_ms: float | None = None
@@ -60,11 +68,13 @@ class KilosortPreset:
     batch_ms: float | None = None
     export: dict[str, Any] = field(default_factory=_default_export)
 
-    def to_kilosort_params(self, fs: float, **overrides: Any) -> dict[str, Any]:
+    def to_kilosort_params(self, fs: float, pitch_um: float | None = None,
+                           **overrides: Any) -> dict[str, Any]:
         """Sorter parameters for a recording with sampling rate ``fs`` (Hz).
 
         Sample counts are rounded to integers; the template length ``nt`` is rounded up to
-        an odd number, which Kilosort requires. ``overrides`` replace entries of the result.
+        an odd number, which Kilosort requires. ``pitch_um``: the recording's electrode pitch
+        (see ``adapt_to_pitch``). ``overrides`` replace entries of the result.
         """
 
         def samples(ms: float) -> int:
@@ -74,6 +84,9 @@ class KilosortPreset:
         for key in ("nblocks", "do_correction", "dmin", "dminx", "x_centers"):
             if getattr(self, key) is not None:
                 params[key] = getattr(self, key)
+        if (self.adapt_to_pitch and pitch_um is not None and np.isfinite(pitch_um)
+                and self.dmin is not None and pitch_um > 1.5 * self.dmin):
+            params["dmin"] = params["dminx"] = float(pitch_um)
         if self.block_channels is not None:
             params["whitening_range"] = self.block_channels
             params["nearest_chans"] = self.block_channels
@@ -98,6 +111,7 @@ HDMEA = KilosortPreset(
     do_correction=False,
     dmin=17.5,
     dminx=17.5,
+    adapt_to_pitch=True,
     x_centers=16,
     block_channels=16,
     nt_ms=2.1,
@@ -114,6 +128,17 @@ PRESETS: dict[str, KilosortPreset] = {
     "neuropixels_defaults": KilosortPreset(name="neuropixels_defaults"),
 }
 DEFAULT_PRESET = "hdmea"
+
+
+def electrode_pitch(locations) -> float:
+    """Median distance (µm) from each electrode to its nearest neighbour; NaN for < 2."""
+    xy = np.asarray(locations, dtype=float).reshape(-1, 2)
+    if len(xy) < 2:
+        return float("nan")
+    from scipy.spatial import cKDTree
+
+    d, _ = cKDTree(xy).query(xy, k=2)
+    return float(np.median(d[:, 1]))
 
 
 def get_preset(name: str = DEFAULT_PRESET) -> KilosortPreset:

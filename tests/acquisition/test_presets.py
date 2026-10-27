@@ -66,3 +66,22 @@ def test_unknown_preset():
     with pytest.raises(KeyError, match="available"):
         get_preset("nope")
     assert set(PRESETS) == {"hdmea", "hdmea_th9_8", "hdmea_th6_5", "neuropixels_defaults"}
+
+
+def test_template_spacing_follows_a_sparse_electrode_pitch():
+    import numpy as np
+
+    from deephys.acquisition.presets import HDMEA, PRESETS, electrode_pitch
+
+    dense = np.array([(x, y) for x in np.arange(0, 175, 17.5) for y in np.arange(0, 175, 17.5)])
+    sparse = dense * 5  # every fifth electrode: 87.5 um
+    assert electrode_pitch(dense) == pytest.approx(17.5) and electrode_pitch(sparse) == pytest.approx(87.5)
+    assert np.isnan(electrode_pitch(dense[:1]))
+    p_dense = HDMEA.to_kilosort_params(10000.0, electrode_pitch(dense))
+    assert p_dense["dmin"] == p_dense["dminx"] == 17.5            # dense blocks: unchanged
+    p_sparse = HDMEA.to_kilosort_params(10000.0, electrode_pitch(sparse))
+    assert p_sparse["dmin"] == p_sparse["dminx"] == pytest.approx(87.5)
+    assert HDMEA.to_kilosort_params(10000.0, 25.0)["dmin"] == 17.5  # within 1.5x: unchanged
+    # overrides win, and presets without the option ignore the pitch
+    assert HDMEA.to_kilosort_params(10000.0, 87.5, dmin=40.0)["dmin"] == 40.0
+    assert "dmin" not in PRESETS["neuropixels_defaults"].to_kilosort_params(30000.0, 87.5)
