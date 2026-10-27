@@ -239,3 +239,20 @@ def test_cli_failure_exit_code(data, tmp_path, capsys):
     meta.write_text("file,well,segments\nsorter_output,0,0-8\n")
     assert main(["import", str(root), "--out", str(tmp_path / "out"), "--inline",
                  "--metadata", str(meta)]) == 1
+
+
+def test_unit_positions_are_stored_but_not_features(data, tmp_path):
+    import pandas as pd
+
+    from deephys.ml.experiment import Experiment
+
+    root, _ = data
+    out = tmp_path / "out"
+    config = _config(features={"families": ["activity"]})
+    m = LocalRunner(config, out).run(plan_existing(root, config))[WELL]
+    units = pd.read_parquet(out / "wells" / WELL / m.stages["features"].outputs["units_file"])
+    assert {"x_um", "y_um"} <= set(units.columns) and units[["x_um", "y_um"]].notna().all().all()
+    exp = Experiment.from_project(out)
+    assert "x_um" not in exp.feature_columns("unit")
+    X, _, _ = exp.matrix("unit")
+    assert "x_um" not in X.columns and "FiringRate" in X.columns

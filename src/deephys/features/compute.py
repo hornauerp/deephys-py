@@ -106,6 +106,17 @@ def build_contexts(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]],
     return contexts
 
 
+def _positions(ctx) -> tuple[pd.Series, pd.Series] | None:
+    """x / y (um) of each unit's reference channel, or None without templates and channels."""
+    from .spatial import _unit_positions
+
+    xy = _unit_positions(ctx)
+    if xy is None:
+        return None
+    idx = pd.Index(np.asarray(ctx.unit_ids))
+    return pd.Series(xy[:, 0], index=idx), pd.Series(xy[:, 1], index=idx)
+
+
 def run_features(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]], families: list[str],
                  params: Mapping[str, Mapping[str, Any]], unit_key: str = "clusters",
                  seed: int = 0) -> dict[str, Any]:
@@ -119,6 +130,7 @@ def run_features(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]], fa
     columns: dict[str, dict[str, list[str]]] = {}
     for info, ctx in build_contexts(well_folder, outputs, unit_key, seed):
         results = compute_families(ctx, families, params)
+        positions = _positions(ctx)
         for name, r in results.items():
             cols = columns.setdefault(name, {"unit": [], "network": []})
             if r.unit is not None and r.mask is None:
@@ -129,6 +141,9 @@ def run_features(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]], fa
         if unit_parts:
             u = pd.concat(unit_parts, axis=1)
             u.index.name = "unit_id"
+            if positions is not None:  # electrode position of each unit's reference channel
+                u["x_um"] = positions[0].reindex(u.index).to_numpy()
+                u["y_um"] = positions[1].reindex(u.index).to_numpy()
             unit_tables.append(u.reset_index().assign(**key))
         for name, r in results.items():
             if r.mask is not None and r.unit is not None:

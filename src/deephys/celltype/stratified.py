@@ -43,7 +43,7 @@ __all__ = ["ACTIVITY_SOURCES", "CELLTYPE_GROUPS", "celltype_activity", "celltype
            "celltype_column_names", "celltype_correlation", "celltype_graph_features",
            "celltype_recording_features", "is_celltype_column"]
 
-CELLTYPE_GROUPS = ("graph", "balance", "activity", "burst", "correlation")
+CELLTYPE_GROUPS = ("graph", "balance", "activity", "burst", "correlation", "spatial")
 
 # display name -> unit column summarised per type (MATLAB feature_map)
 ACTIVITY_SOURCES = {"CV2": "CV2InterSpikeInterval", "FanoFactor": "FanoFactor",
@@ -68,7 +68,12 @@ _PREFIXES = (
     "MeanBurstFraction_E", "MeanBurstFraction_I", "IntraBurstRate_E", "IntraBurstRate_I",
     "BurstParticipation_E", "BurstParticipation_I", "BurstParticipationRate", "BurstEI_",
     "BurstUnit", "MeanSTTC_EE", "MeanSTTC_II", "MeanSTTC_EI", "STTCSynchronyIndex",
-    "MeanSTTC_WithinType", "MeanSTTC_CrossType")
+    "MeanSTTC_WithinType", "MeanSTTC_CrossType",
+    # spatial, with labels
+    "ConvexHullArea_E", "ConvexHullArea_I", "CentroidSpread_E", "CentroidSpread_I",
+    "SpatialMixingIndex", "MeanFractionExcNN_", "CenterPeripheryFR_ratio_E",
+    "CenterPeripheryFR_ratio_I", "SpatialEIVariability", "SpatialEIMoransI", "FractionExcNN",
+    "FractionInhNN")
 
 
 def is_celltype_column(name: str) -> bool:
@@ -279,7 +284,33 @@ def celltype_column_names(group: str, algorithms: Sequence[str] = _DEFAULT_ALGOR
         return net, unit
     if group == "correlation":
         return list(CORRELATION_COLUMNS), list(CORRELATION_UNIT_COLUMNS)
+    if group == "spatial":
+        return _spatial_names()
     raise ValueError(f"unknown cell-type group {group!r}; use {CELLTYPE_GROUPS}")
+
+
+def celltype_spatial(xy, labels, firing_rate=None) -> tuple[dict[str, float], pd.DataFrame]:
+    """Label-dependent spatial features (MATLAB ``computeSpatialFeatures`` with labels and
+    ``computeSpatialEIBalance``): E / I spread and firing-rate gradients, nearest-neighbour
+    composition, spatial mixing, and the spatial variability and autocorrelation of the E/I
+    balance. ``xy``: unit positions [unit, 2] (um). Returns network values and a unit frame.
+    """
+    from ..features.spatial import is_label_column, spatial_ei_balance, spatial_features
+
+    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+    lab = _labels(labels)
+    net, unit = spatial_features(xy, xy, lab, firing_rate)
+    out = {k: v for k, v in net.items() if is_label_column(k)}
+    out.update(spatial_ei_balance(xy, lab)[0])
+    unit_cols = [c for c in unit.columns if is_label_column(c)]
+    return out, unit[unit_cols].reset_index(drop=True)
+
+
+def _spatial_names() -> tuple[list[str], list[str]]:
+    rng = np.random.default_rng(0)
+    xy = rng.uniform(0, 1000, (12, 2))
+    net, unit = celltype_spatial(xy, np.r_[np.ones(8), 2 * np.ones(4)], rng.uniform(0.1, 5, 12))
+    return list(net), list(unit.columns)
 
 
 # --------------------------------------------------------------------------------------------
@@ -335,6 +366,25 @@ def _pooled(trains: Mapping[int, np.ndarray], unit_ids: np.ndarray):
     return st[order], su[order]
 
 
+def _well_detect_options(root: Path, well_id: str, unit_table: pd.DataFrame,
+                         cache: dict[str, Any]) -> DetectOptions:
+    """Burst detector options of a well, from the ``bursts`` parameters of its features stage."""
+    import json
+
+    from ..features.bursts import detect_options
+    from ..features.registry import family_params
+
+    if well_id not in cache:
+        m = json.loads((root / "wells" / well_id / "manifest.json").read_text(encoding="utf-8"))
+        values = (((m.get("config") or {}).get("run") or {}).get("features") or {}).get("params") or {}
+        cache[well_id] = family_params("bursts", values.get("bursts"))
+    p = cache[well_id]
+    fr = unit_table["FiringRate"].to_numpy(float) if "FiringRate" in unit_table else None
+    cv = (unit_table["CVInterSpikeInterval"].to_numpy(float)
+          if "CVInterSpikeInterval" in unit_table else None)
+    return detect_options(p, fr, cv)
+
+
 def celltype_recording_features(root: str | Path, celltype, label_column: str = "label",
                                 recordings: Iterable[str] | None = None,
                                 groups: Sequence[str] = CELLTYPE_GROUPS, seed: int = 0, *,
@@ -355,7 +405,9 @@ def celltype_recording_features(root: str | Path, celltype, label_column: str = 
     The graph and correlation groups read the connectivity arrays of the features stage
     (``ccg_bd``, ``sttc_bu`` / ``sttc_wu``, ``ddc_bd``); recordings without them get NaN
     columns and one warning. Bursts are detected on all units of a recording (whatever their
-    label) with ``burst_options`` (``DetectOptions`` fields); ``burst_ei``: ``BurstEIParams``.
+    label) with the ``bursts`` family parameters the well's features stage used (so they are the
+    bursts of the burst features), or with ``burst_options`` (``DetectOptions`` fields) if
+    given; ``burst_ei``: ``BurstEIParams``.
 
     Returns ``(network_table, unit_table)``: ``recording_id`` plus columns, and
     ``recording_id`` / ``unit_id`` plus the unit columns (graph link counts, burst timing,
@@ -375,11 +427,13 @@ def celltype_recording_features(root: str | Path, celltype, label_column: str = 
     recs = exp.recordings
     if recordings is not None:
         recs = recs[recs["recording_id"].isin(list(recordings))]
-    opts = DetectOptions(**dict(burst_options or {}))
+    fixed_opts = DetectOptions(**dict(burst_options)) if burst_options is not None else None
+    well_opts: dict[str, Any] = {}
     bp = burst_ei or BurstEIParams()
     need_trains = "burst" in groups
     algorithms: set[str] = set()
     missing_conn = 0
+    missing_pos = 0
     net_rows: list[dict[str, Any]] = []
     unit_parts: list[pd.DataFrame] = []
 
@@ -424,6 +478,7 @@ def celltype_recording_features(root: str | Path, celltype, label_column: str = 
             if not np.isfinite(duration) or duration <= 0:
                 duration = float(st.max() + np.finfo(float).eps) if st.size else 1.0
             if unit_ids.size and st.size:
+                opts = fixed_opts or _well_detect_options(root, str(rr["well_id"]), ut, well_opts)
                 bursts, _ = detect_network_bursts(
                     st, su, duration, opts, rng=make_rng(seed, "celltype", rid, "bursts"))
                 nb, ub = compute_cell_type_burst_ei(
@@ -432,6 +487,15 @@ def celltype_recording_features(root: str | Path, celltype, label_column: str = 
                 net.update(nb.iloc[0].to_dict())
                 for c in ub:
                     unit[c] = ub[c].to_numpy()
+        if "spatial" in groups:
+            if {"x_um", "y_um"} <= set(ut.columns) and ut[["x_um", "y_um"]].notna().any().all():
+                fr = ut["FiringRate"].to_numpy(float) if "FiringRate" in ut else None
+                nw, un = celltype_spatial(ut[["x_um", "y_um"]].to_numpy(float), lab, fr)
+                net.update(nw)
+                for c in un:
+                    unit[c] = un[c].to_numpy()
+            else:
+                missing_pos += 1
         if "correlation" in groups:
             if "sttc_wu" in arr:
                 nw, un = celltype_correlation(arr["sttc_wu"], lab)
@@ -443,6 +507,9 @@ def celltype_recording_features(root: str | Path, celltype, label_column: str = 
         net_rows.append(net)
         unit_parts.append(unit)
 
+    if missing_pos:
+        log.warning("%d recordings have no unit positions (x_um / y_um; recompute the features "
+                    "stage); their spatial columns are NaN", missing_pos)
     if missing_conn:
         log.warning("%d recording-groups have no connectivity arrays (run the ccg / sttc feature "
                     "families); their graph / correlation columns are NaN", missing_conn)

@@ -151,6 +151,26 @@ def unit_population_correlations(pop_act: Sequence[np.ndarray], unit_act: np.nda
 # analyzer
 # --------------------------------------------------------------------------------------------
 
+def _valid(lab: pd.Series) -> pd.Series:
+    lab = lab.astype(float)
+    return lab.where(lab.isin([1.0, 2.0]))
+
+
+def _split_labels(labels) -> tuple[pd.Series, dict[str, pd.Series]]:
+    """Labels by unit key, and labels per recording (recording id -> Series by unit key)."""
+    if isinstance(labels, pd.DataFrame):
+        missing = {"recording_id", "unit_key", "label"} - set(labels.columns)
+        if missing:
+            raise ValueError(f"Label table needs columns recording_id, unit_key, label; missing {sorted(missing)}")
+        labels = labels.set_index(["recording_id", "unit_key"])["label"]
+    if isinstance(labels, pd.Series) and isinstance(labels.index, pd.MultiIndex):
+        if labels.index.nlevels != 2:
+            raise ValueError("Per-recording labels need a (recording_id, unit_key) index")
+        per = {str(r): _valid(g.droplevel(0)) for r, g in labels.groupby(level=0, sort=False)}
+        return pd.Series(dtype=float), per
+    return _valid(pd.Series(labels, dtype=float)), {}
+
+
 class EIAnalyzer:
     """E / I analysis of labelled recordings.
 
@@ -158,8 +178,11 @@ class EIAnalyzer:
     ----------
     labels
         Series or mapping ``unit_key -> label`` (1 = excitatory, 2 = inhibitory, NaN or any
-        other value = left out of both populations). Units of a recording that are not in
-        ``labels`` are unlabelled.
+        other value = left out of both populations), or labels per recording: a Series with a
+        ``(recording_id, unit_key)`` MultiIndex or a table with columns ``recording_id``,
+        ``unit_key`` and ``label`` (a unit can then carry different labels in different
+        recordings). Labels given for a recording take precedence over labels by unit only.
+        Units of a recording that have no label are unlabelled.
     recordings
         :class:`RecordingData` objects (sequence, or mapping by recording id).
     params
@@ -174,8 +197,7 @@ class EIAnalyzer:
     def __init__(self, labels: pd.Series | Mapping[str, float],
                  recordings: Iterable[RecordingData] | Mapping[str, RecordingData],
                  params: EIParams | None = None):
-        lab = pd.Series(labels, dtype=float)
-        self.labels = lab.where(lab.isin([1.0, 2.0]))
+        self.labels, self.recording_labels = _split_labels(labels)
         if isinstance(recordings, Mapping):
             recordings = recordings.values()
         self.recordings: dict[str, RecordingData] = {}
@@ -215,7 +237,12 @@ class EIAnalyzer:
 
         root = Path(root)
         table = celltype.units if hasattr(celltype, "units") else celltype
-        labels = table[label_column]
+        if "recording_id" in getattr(table, "columns", ()):  # labels per recording
+            keyed = table.reset_index() if "unit_key" not in table.columns else table
+            labels = keyed.set_index(["recording_id", "unit_key"])[label_column]
+        else:
+            labels = table[label_column]
+        known = set(labels.index.get_level_values(-1))
         exp = Experiment.from_project(root)
         recs = exp.recordings
         if recs.empty:
@@ -240,7 +267,7 @@ class EIAnalyzer:
                 trains = {}
                 for uid in uids:
                     key = f"{well_id}:{uid}"
-                    if units == "classified" and key not in labels.index:
+                    if units == "classified" and key not in known:
                         continue
                     trains[key] = np.asarray(piece.sorting.get_unit_spike_train(int(uid)),
                                              dtype=np.int64) / fs
@@ -265,7 +292,11 @@ class EIAnalyzer:
     def labels_of(self, recording_id: str) -> np.ndarray:
         """Labels (1 / 2 / NaN) of the units of a recording, in the order of its spike trains."""
         keys = list(self.recordings[recording_id].spike_trains)
-        return self.labels.reindex(keys).to_numpy(float)
+        lab = self.labels.reindex(keys)
+        own = self.recording_labels.get(recording_id)
+        if own is not None:
+            lab = own.reindex(keys).combine_first(lab)
+        return lab.to_numpy(float)
 
     def _rng(self, recording_id: str, stage: str) -> np.random.Generator:
         return make_rng(self.params.seed, "ei", recording_id, stage)

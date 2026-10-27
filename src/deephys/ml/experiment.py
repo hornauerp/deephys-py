@@ -33,6 +33,8 @@ import pandas as pd
 log = logging.getLogger(__name__)
 
 KEY_COLUMNS = ("recording_id", "well_id", "segment_index", "window_index")
+# unit columns that describe a unit but are not features (kept out of feature matrices)
+NON_FEATURE_COLUMNS = ("x_um", "y_um")
 _META_EXCLUDE = {"analysis_windows", "sort_window", "segments", "extra"}
 
 
@@ -122,7 +124,7 @@ class Experiment:
         Cell-type columns of an earlier call are removed first (MATLAB ``removeCellTypeCols``), so
         a new labelling replaces the old one; recordings outside ``recordings`` get NaN. The
         feature groups ``celltype_graph``, ``celltype_balance``, ``celltype_activity``,
-        ``celltype_burst`` and ``celltype_correlation`` are registered, so that e.g.
+        ``celltype_burst``, ``celltype_correlation`` and ``celltype_spatial`` are registered, so that e.g.
         ``matrix(features=["celltype_balance"])`` works.
         """
         from ..celltype.stratified import (CELLTYPE_GROUPS, celltype_column_names,
@@ -155,7 +157,8 @@ class Experiment:
     # ---- views --------------------------------------------------------------------------
     def feature_columns(self, level: str = "recording") -> list[str]:
         table = self.recordings if level == "recording" else self.units
-        skip = set(KEY_COLUMNS) | set(self.metadata_columns) | {"unit_id", "duration_s"}
+        skip = (set(KEY_COLUMNS) | set(self.metadata_columns) | set(NON_FEATURE_COLUMNS)
+                | {"unit_id", "duration_s"})
         return [c for c in table.columns if c not in skip and pd.api.types.is_numeric_dtype(table[c])]
 
     def recording_table(self, unit_summary: Sequence[str] = (),
@@ -268,8 +271,8 @@ class Experiment:
 
 
     def _default_columns(self, table: pd.DataFrame, label: str | None) -> list[str]:
-        skip = set(KEY_COLUMNS) | set(self.metadata_columns) | {"unit_id", "duration_s", "n_units",
-                                                                 "NumUnitClusters"}
+        skip = set(KEY_COLUMNS) | set(self.metadata_columns) | set(NON_FEATURE_COLUMNS) | {
+            "unit_id", "duration_s", "n_units", "NumUnitClusters"}
         return [c for c in table.columns
                 if c not in skip and pd.api.types.is_numeric_dtype(table[c]) and c != label]
 

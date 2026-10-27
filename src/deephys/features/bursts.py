@@ -224,6 +224,23 @@ def burst_fraction_spikes(times, units, n_units: int, t_start, t_end) -> np.ndar
     return frac
 
 
+def detect_options(p: BurstParams, firing_rates=None, cv_isi=None) -> DetectOptions:
+    """Detector options of the ``bursts`` family parameters ``p``.
+
+    ``firing_rates`` / ``cv_isi`` (per unit) are only used by the legacy tonic criterion.
+    Shared by every caller that detects bursts, so they all find the same bursts.
+    """
+    opts = DetectOptions(
+        tonic_method=p.tonic_method, tonic_min_rate=p.tonic_min_rate, shape_level=p.shape_level,
+        n_surrogates=p.n_surrogates, min_z=p.min_z, min_effect=p.min_effect,
+        min_burst_units=p.min_burst_units, min_unit_spikes=p.min_unit_spikes,
+        main_scale=p.main_scale, min_quiet_gap=p.min_quiet_gap, max_chance=p.max_chance,
+        split_level=p.split_level, n=p.n, threshold=p.threshold)
+    if p.tonic_method == "legacy":
+        opts.firing_rates, opts.cv_isi = firing_rates, cv_isi
+    return opts
+
+
 def _activity_columns(ctx: FeatureContext):
     res = ctx.results.get("activity")
     if res is None or res.unit is None:
@@ -243,14 +260,7 @@ def bursts(ctx: FeatureContext, p: BurstParams) -> FamilyResult:
     times, units = ctx.sorted_spikes()
     n_units = len(ctx.unit_ids)
     seed = ctx.seed if p.seed is None else p.seed
-    opts = DetectOptions(
-        tonic_method=p.tonic_method, tonic_min_rate=p.tonic_min_rate, shape_level=p.shape_level,
-        n_surrogates=p.n_surrogates, min_z=p.min_z, min_effect=p.min_effect,
-        min_burst_units=p.min_burst_units, min_unit_spikes=p.min_unit_spikes,
-        main_scale=p.main_scale, min_quiet_gap=p.min_quiet_gap, max_chance=p.max_chance,
-        split_level=p.split_level, n=p.n, threshold=p.threshold)
-    if p.tonic_method == "legacy":
-        opts.firing_rates, opts.cv_isi = _activity_columns(ctx)
+    opts = detect_options(p, *(_activity_columns(ctx) if p.tonic_method == "legacy" else (None, None)))
     b, info = detect_network_bursts(times, units, ctx.duration, opts,
                                     rng=np.random.default_rng(seed))
     feats = burst_statistics(b["T_start"], b["T_end"], times, n_units, p.binning,

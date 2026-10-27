@@ -234,7 +234,7 @@ def test_missing_connectivity_degrades(patched, caplog):
 def test_unknown_group(patched):
     root, exp, celltype = patched
     with pytest.raises(ValueError):
-        celltype_recording_features(root, celltype, experiment=exp, groups=("spatial",))
+        celltype_recording_features(root, celltype, experiment=exp, groups=("nonsense",))
 
 
 def test_experiment_add_celltype_features(patched):
@@ -261,3 +261,44 @@ def test_experiment_add_celltype_features(patched):
         "celltype_balance"]["network"]
     with pytest.raises(ValueError):
         Experiment(exp.units, exp.recordings).add_celltype_features(celltype)
+
+
+def test_burst_detection_uses_the_wells_burst_parameters(tmp_path):
+    import json
+
+    import pandas as pd
+
+    from deephys.celltype.stratified import _well_detect_options
+
+    folder = tmp_path / "wells" / "w1"
+    folder.mkdir(parents=True)
+    run = {"features": {"families": ["bursts"], "params": {"bursts": {"min_z": 9.0, "tonic_method": "legacy"}}}}
+    (folder / "manifest.json").write_text(json.dumps({"well_id": "w1", "config": {"run": run}}))
+    ut = pd.DataFrame({"FiringRate": [1.0, 2.0], "CVInterSpikeInterval": [0.5, 1.5]})
+    opts = _well_detect_options(tmp_path, "w1", ut, {})
+    assert opts.min_z == 9.0 and opts.tonic_method == "legacy"
+    assert list(opts.firing_rates) == [1.0, 2.0] and list(opts.cv_isi) == [0.5, 1.5]
+    (tmp_path / "wells" / "w2").mkdir()
+    (tmp_path / "wells" / "w2" / "manifest.json").write_text(json.dumps({"well_id": "w2", "config": {}}))
+    default = _well_detect_options(tmp_path, "w2", ut, {})
+    assert default.min_z == 3.0 and default.tonic_method == "gini"
+
+
+def test_spatial_group_uses_unit_positions(patched, caplog):
+    root, exp, celltype = patched
+    with caplog.at_level("WARNING", logger="deephys.celltype.stratified"):
+        none = exp.add_celltype_features(celltype, groups=("spatial",))
+    assert "no unit positions" in caplog.text and none.recordings["SpatialMixingIndex"].isna().all()
+    rng = np.random.default_rng(3)
+    units = exp.units.copy()
+    pos = pd.DataFrame({"unit_id": range(24), "x_um": rng.uniform(0, 2000, 24),
+                        "y_um": rng.uniform(0, 1000, 24)})
+    units = units.merge(pos, on="unit_id")
+    placed = Experiment(units, exp.recordings, exp.metadata_columns, exp.feature_groups, root)
+    assert "x_um" not in placed.feature_columns("unit")  # positions are not features
+    out = placed.add_celltype_features(celltype, groups=("spatial",))
+    net, unit = celltype_column_names("spatial")
+    assert out.feature_groups["celltype_spatial"]["network"] == net
+    r = out.recordings.iloc[0]
+    assert 0 <= r["SpatialMixingIndex"] and np.isfinite(r["SpatialEIVariability"])
+    assert np.isfinite(out.units["FractionExcNN"]).all()

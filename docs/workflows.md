@@ -85,7 +85,10 @@ r = exp_ct.classify("condition", features=["celltype_balance", "celltype_correla
 The groups are `celltype_graph` (E-E / I-I sub-networks and cross-type density of the CCG,
 STTC and DDC links), `celltype_balance`, `celltype_activity`, `celltype_burst` (burst E/I
 against firing-rate-matched random labels) and `celltype_correlation` (STTC within and
-between types). Graph and correlation groups need the `ccg` / `sttc` feature families.
+between types), `celltype_spatial` (E / I spread, nearest-neighbour composition, spatial
+mixing and E/I balance maps; needs the unit positions `x_um` / `y_um` the features stage
+stores). Graph and correlation groups need the `ccg` / `sttc` feature families; the burst
+group detects bursts with the well's own `bursts` parameters.
 
 The published method is kept apart: `deephys.celltype.published.run_published` with
 `published_2026()` (extra `published`).
@@ -95,7 +98,8 @@ The published method is kept apart: `deephys.celltype.published.run_published` w
 ```python
 from deephys.ei import EIAnalyzer
 
-eia = EIAnalyzer.from_project("<project>", result)   # labels from the cell-type result
+eia = EIAnalyzer.from_project("<project>", result)   # labels from the cell-type result;
+# a table with recording_id, unit_key, label gives a unit different labels per recording
 eia.run_burst_analysis()
 table = eia.summarize_burst_ei()                      # one row per recording
 eia.compute_activity(); eia.compute_correlations()

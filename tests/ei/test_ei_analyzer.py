@@ -308,3 +308,34 @@ def test_from_project_options(fake_project):
     q = EIAnalyzer.from_project(root, table, units="classified", query="DIV < 20")
     assert list(q.recordings) == ["W1/s00w00"]
     assert list(q.recordings["W1/s00w00"].spike_trains) == ["W1:0", "W1:1", "W1:2", "W1:3"]
+
+
+def test_labels_per_recording(data):
+    recs, labels, _ = data
+    keys = list(labels)
+    # recording B relabels every unit (e.g. classified separately); A keeps the unit labels
+    swapped_b = pd.Series({("B", k): 3.0 - labels[k] for k in keys})
+    per = pd.concat([pd.Series({("A", k): labels[k] for k in keys}), swapped_b])
+    a = EIAnalyzer(per, recs, PARAMS)
+    np.testing.assert_array_equal(a.labels_of("A"), [labels[k] for k in recs[0].spike_trains])
+    np.testing.assert_array_equal(a.labels_of("B"), [3.0 - labels[k] for k in recs[1].spike_trains])
+    table = per.rename("label").rename_axis(["recording_id", "unit_key"]).reset_index()
+    b = EIAnalyzer(table, recs, PARAMS)
+    np.testing.assert_array_equal(b.labels_of("B"), a.labels_of("B"))
+    # labels of a recording take precedence; units missing there fall back to the unit labels
+    mixed = pd.Series({("B", keys[0]): 3.0 - labels[keys[0]]})
+    c = EIAnalyzer(labels, recs, PARAMS)
+    c.recording_labels = {"B": mixed.droplevel(0)}
+    lab_b = dict(zip(recs[1].spike_trains, c.labels_of("B")))
+    assert lab_b[keys[0]] == 3.0 - labels[keys[0]] and lab_b[keys[1]] == labels[keys[1]]
+    with pytest.raises(ValueError, match="recording_id"):
+        EIAnalyzer(pd.DataFrame({"unit_key": keys, "label": 1.0}), recs, PARAMS)
+
+
+def test_from_project_labels_per_recording(fake_project):
+    root, table, *_ = fake_project
+    per = pd.DataFrame({"recording_id": ["W1/s00w00", "W1/s01w00"], "unit_key": ["W1:0", "W1:0"],
+                        "label": [1.0, 2.0]})
+    a = EIAnalyzer.from_project(root, per, units="classified")
+    np.testing.assert_array_equal(a.labels_of("W1/s00w00"), [1.0])
+    np.testing.assert_array_equal(a.labels_of("W1/s01w00"), [2.0])
