@@ -271,11 +271,21 @@ _KEY_FILES = ("spike_times.npy", "spike_templates.npy", "spike_clusters.npy", "t
 
 
 def existing_well_id(folder: Path) -> str:
-    """Last three path components above a trailing ``sorter_output``."""
+    """Last three path components above a trailing ``sorter_output``, prefixed by the nearest
+    date folder above them (e.g. ``<date>/<plate>/Network/wellNNN``), so that the same well
+    recorded on different days gets different IDs."""
+    from ..acquisition.maxwell import _DATE_RE
+
     parts = list(folder.parts)
     if parts and parts[-1].lower() == "sorter_output":
         parts = parts[:-1]
-    return "_".join(_safe(p) for p in parts[-3:])
+    tail = parts[-3:]
+    if not any(_DATE_RE.search(p) for p in tail):
+        for p in reversed(parts[-6:-3]):
+            if _DATE_RE.search(p):
+                tail = [p, *tail]
+                break
+    return "_".join(_safe(p) for p in tail)
 
 
 def _stream_from_path(folder: Path) -> str:

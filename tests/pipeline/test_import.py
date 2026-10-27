@@ -256,3 +256,20 @@ def test_unit_positions_are_stored_but_not_features(data, tmp_path):
     assert "x_um" not in exp.feature_columns("unit")
     X, _, _ = exp.matrix("unit")
     assert "x_um" not in X.columns and "FiringRate" in X.columns
+
+
+def test_well_ids_include_the_date_folder_and_sources_are_not_replaced(tmp_path):
+    from deephys.pipeline.manifest import Manifest
+    from deephys.pipeline.workflow import existing_well_id
+
+    # <date>/<plate>/Network/wellNNN: the date sits above the last three folders
+    a = tmp_path / "250122" / "T001" / "Network" / "well000" / "sorter_output"
+    b = tmp_path / "250129" / "T001" / "Network" / "well000" / "sorter_output"
+    assert existing_well_id(a) == "250122_T001_Network_well000" != existing_well_id(b)
+    assert existing_well_id(tmp_path / "251020" / "chip1" / "well000" / "sorter_output") == WELL
+    # a well folder keeps its source: another sorting with the same well ID is refused
+    m = Manifest("w")
+    m.assign_inputs([{"sorter_folder": str(a)}])
+    m.assign_inputs([{"sorter_folder": str(a), "identity": {"x": 1}}])  # same source: fine
+    with pytest.raises(ValueError, match="refusing to replace"):
+        m.assign_inputs([{"sorter_folder": str(b)}])

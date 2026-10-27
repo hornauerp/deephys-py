@@ -129,7 +129,7 @@ class LocalRunner:
         folder = self.well_folder(plan.well_id)
         folder.mkdir(parents=True, exist_ok=True)
         manifest = Manifest.load_or_create(folder, plan.well_id)
-        manifest.inputs = plan.inputs
+        manifest.assign_inputs(plan.inputs)
         info = plan.info()
         if sorter_folder is not None:
             info["sorter_folder"] = str(Path(sorter_folder).absolute())

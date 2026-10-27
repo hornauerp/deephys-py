@@ -110,6 +110,16 @@ class StageRecord:
                    versions=d.get("versions", {}))
 
 
+def _sources(inputs: list[dict[str, Any]]) -> set[str]:
+    """Source paths of a well's inputs (raw files with their stream, or sorter folders)."""
+    out = set()
+    for i in inputs or []:
+        src = i.get("sorter_folder") or i.get("path")
+        if src is not None:
+            out.add(f"{os.path.normcase(os.path.abspath(str(src)))}|{i.get('stream_id', '')}")
+    return out
+
+
 @dataclass
 class Manifest:
     well_id: str
@@ -163,6 +173,20 @@ class Manifest:
                 raise ValueError(f"{path} belongs to well {m.well_id!r}, not {well_id!r}")
             return m
         return cls(well_id=well_id)
+
+    def assign_inputs(self, inputs: list[dict[str, Any]]) -> None:
+        """Set the well's inputs; refuse inputs from other sources than the recorded ones.
+
+        A well folder holds one recording (or sorting): a plan that maps a different source to
+        the same well ID would otherwise replace its outputs. Changed file identities (size,
+        modification time) of the same sources are allowed; the stage keys then rerun them.
+        """
+        old, new = _sources(self.inputs), _sources(inputs)
+        if old and old != new:
+            raise ValueError(
+                f"Well {self.well_id!r} already holds {sorted(old)}; refusing to replace it with "
+                f"{sorted(new)} (two sources map to the same well ID)")
+        self.inputs = inputs
 
     # ---- stage bookkeeping -------------------------------------------------------------
     def is_current(self, stage: str, key: str) -> bool:
