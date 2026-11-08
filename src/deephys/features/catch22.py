@@ -44,7 +44,7 @@ def catch22_features(binned: np.ndarray) -> np.ndarray:
     return np.array([np.nan if got.get(n) is None else float(got[n]) for n in CATCH22_NAMES])
 
 
-@register("catch22", "1", Catch22Params, level=["unit", "network"])
+@register("catch22", "2", Catch22Params, level=["unit", "network"])
 def catch22(ctx: FeatureContext, p: Catch22Params) -> FamilyResult:
     """catch22 time-series features of the binned spike counts, per unit and pooled."""
     rows = []

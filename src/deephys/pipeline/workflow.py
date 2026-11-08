@@ -246,15 +246,15 @@ def _params_file_identity(path: Path | None):
 def acquisition_stages() -> list[Stage]:
     """Stage definitions. ``config`` given to the executor is ``{"run": RunConfig, "well": info}``."""
     return [
-        Stage("prepare", "1", stage_prepare,
+        Stage("prepare", "2", stage_prepare,
               params=lambda c: {"bit_depth": c["run"].acquisition.bit_depth}),
-        Stage("sort", "1", stage_sort, ("prepare",), resources="gpu", env="sorting",
+        Stage("sort", "2", stage_sort, ("prepare",), resources="gpu", env="sorting",
               params=lambda c: {"external": c["well"].get("sorter_folder"),
                                 "sorter": c["run"].sorting.sorter,
                                 "preset": c["run"].sorting.preset,
                                 "overrides": dict(c["run"].sorting.overrides),
                                 "use_binary_file": c["run"].sorting.use_binary_file}),
-        Stage("curate", "1", stage_curate, ("sort",), env="sorting",
+        Stage("curate", "2", stage_curate, ("sort",), env="sorting",
               params=lambda c: {**c["run"].curation.model_dump(mode="json", exclude={"bombcell_params"}),
                                 "bombcell_params": _params_file_identity(c["run"].curation.bombcell_params)}),
         Stage("analyze", "1", stage_analyze, ("prepare", "sort", "curate"),
@@ -410,7 +410,7 @@ def existing_stages() -> list[Stage]:
     curation = lambda c: c["run"].curation.model_dump(  # noqa: E731
         mode="json", include={"accepted_types", "require_ks_good"})
     return [
-        Stage("prepare", "1", ex_stage_prepare,
+        Stage("prepare", "2", ex_stage_prepare,
               params=lambda c: {"unit_key": c["run"].existing.unit_key,
                                 "segments_s": c["well"].get("segments_s")}),
         Stage("sort", "1", ex_stage_sort, ("prepare",),
@@ -446,7 +446,7 @@ def _features_params(c) -> dict[str, Any]:
 
 
 def features_stage() -> Stage:
-    return Stage("features", "1", stage_features, ("prepare", "sort", "curate", "analyze", "split"),
+    return Stage("features", "2", stage_features, ("prepare", "sort", "curate", "analyze", "split"),
                  params=_features_params)
 
 

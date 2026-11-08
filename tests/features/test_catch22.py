@@ -26,7 +26,6 @@ def test_names_and_registration():
     assert UNIT_COLUMNS[0] == "SC_DN_HistogramMode_5"
     # v1.0 names, not the pre-1.0 names of MATLAB's toolbox
     assert "CO_FirstCrossing_acf_1e_pointOfCrossing" in CATCH22_NAMES and "CO_f1ecac" not in CATCH22_NAMES
-    assert REGISTRY["catch22"].version == "1"
 
 
 def test_binned_counts_like_histcounts():

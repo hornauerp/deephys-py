@@ -32,9 +32,11 @@ dependencies = [
 [project.optional-dependencies]
 # Sorting environment. Torch with CUDA must come from the PyTorch index
 # (the PyPI build for Windows is CPU only): see environment-sorting.yml.
+# Sorting results depend on these versions (the tested ones): bump them deliberately and
+# bump the sort / curate stage versions with them.
 sorting = [
-    "kilosort>=4.0.30,<5",
-    "bombcell",
+    "kilosort>=4.1.7,<4.2",
+    "bombcell>=0.94,<0.95",
 ]
 slurm = ["submitit>=1.5"]
 plots = ["matplotlib>=3.8", "umap-learn>=0.5"]

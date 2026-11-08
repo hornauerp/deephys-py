@@ -4,7 +4,9 @@ Python successor of [DeePhys](https://github.com/hornauerp/DeePhys): from a raw 
 (MaxWell `.raw.h5`) to unit and network features, cell types and phenotype classification, with
 SpikeInterface, Kilosort 4 and Bombcell inside the pipeline.
 
-**Status:** early development (Phase 0/1). The MATLAB DeePhys release recorded in
+**Status:** pre-release. Acquisition, features, connectivity, phenotyping, cell types, E/I
+analysis and plotting are implemented and tested against MATLAB DeePhys; validation on real
+data is ongoing, and APIs and defaults may still change. The MATLAB DeePhys release recorded in
 [`tests/golden/SOURCE.json`](tests/golden/SOURCE.json) is the parity reference.
 
 ## Install
@@ -12,7 +14,7 @@ SpikeInterface, Kilosort 4 and Bombcell inside the pipeline.
 Analysis environment (features, ML, import of existing sortings):
 
 ```
-pip install -e ".[test]"
+pip install -e ".[test]"                 # optional extras: plots, published, slurm
 ```
 
 Sorting environment (Kilosort 4 on a CUDA GPU, Bombcell): see `environment-sorting.yml`.

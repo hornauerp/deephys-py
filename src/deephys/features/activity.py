@@ -208,7 +208,7 @@ def _frame(rows: list[list[float]], columns: tuple[str, ...], unit_ids) -> pd.Da
                         columns=list(columns), index=pd.Index(np.asarray(unit_ids), name="unit_id"))
 
 
-@register("activity", "1", ActivityParams, ["unit"])
+@register("activity", "2", ActivityParams, ["unit"])
 def activity(ctx: FeatureContext, p: ActivityParams) -> FamilyResult:
     """Per-unit firing rate and ISI statistics (CV, CV2, LV, LvR, Fano factor, PACF, bimodality)."""
     rows = [_unit_activity(ctx.spike_times.get(int(u), np.empty(0)), ctx.duration,
@@ -216,7 +216,7 @@ def activity(ctx: FeatureContext, p: ActivityParams) -> FamilyResult:
     return FamilyResult(unit=_frame(rows, ACTIVITY_COLUMNS, ctx.unit_ids))
 
 
-@register("unit_regularity", "1", RegularityParams, ["unit"])
+@register("unit_regularity", "2", RegularityParams, ["unit"])
 def unit_regularity(ctx: FeatureContext, p: RegularityParams) -> FamilyResult:
     """Per-unit spectral regularity of the binned spike train: frequency, magnitude, decay fit."""
     rows = []
@@ -232,7 +232,7 @@ def unit_regularity(ctx: FeatureContext, p: RegularityParams) -> FamilyResult:
     return FamilyResult(unit=_frame(rows, REGULARITY_COLUMNS, ctx.unit_ids))
 
 
-@register("network_regularity", "1", RegularityParams, ["network"])
+@register("network_regularity", "2", RegularityParams, ["network"])
 def network_regularity(ctx: FeatureContext, p: RegularityParams) -> FamilyResult:
     """Spectral regularity of the pooled network activity."""
     t, _ = ctx.sorted_spikes()

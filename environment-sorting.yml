@@ -10,5 +10,5 @@ dependencies:
   - pip
   - pip:
     - --extra-index-url https://download.pytorch.org/whl/cu128
-    - torch
+    - torch==2.11.*  # the tested version; any CUDA build of it
     - -e .[sorting,test]

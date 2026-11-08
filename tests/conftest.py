@@ -1,9 +1,24 @@
+import importlib.util
 import warnings
 
 import numpy as np
 import pytest
 
 import synthetic_maxwell as syn
+
+# The plotting tests need the `plots` extra; without it they are left out, not an error.
+collect_ignore = [] if importlib.util.find_spec("matplotlib") else ["plotting"]
+
+
+def pytest_collection_modifyitems(config, items):
+    """GPU tests need the sorting environment: skip them where Kilosort or Bombcell is missing."""
+    missing = [m for m in ("kilosort", "bombcell") if importlib.util.find_spec(m) is None]
+    if not missing:
+        return
+    skip = pytest.mark.skip(reason=f"sorting environment needed ({', '.join(missing)} missing)")
+    for item in items:
+        if "gpu" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)

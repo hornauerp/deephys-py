@@ -30,6 +30,9 @@ bumps the affected stage or feature version.
   from iteration order (`deephys.pipeline.rng`).
 - **Caching:** a stage reruns when its parameters, version, input identity or any upstream
   key changes (`deephys.pipeline.manifest`, `deephys.pipeline.stages`).
+- **Versions:** a change to a stage's or feature family's results bumps its version, so
+  cached results rerun. `tests/features/test_family_versions.py` pins every family's output
+  on a synthetic piece to its version and fails when the numbers change without a bump.
 - **Inputs are read-only:** outputs go under `--out`, never next to a sorting or recording.
 - **Indices** are 0-based everywhere, including in the golden files.
 - **Numba kernels are serial.** The default threading layer is not safe when parallel

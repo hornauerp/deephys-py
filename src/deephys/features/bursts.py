@@ -254,7 +254,7 @@ def _activity_columns(ctx: FeatureContext):
     return out
 
 
-@register("bursts", "1", BurstParams, level=["unit", "network"], depends_on=["activity"])
+@register("bursts", "2", BurstParams, level=["unit", "network"], depends_on=["activity"])
 def bursts(ctx: FeatureContext, p: BurstParams) -> FamilyResult:
     """Network bursts (ISI_N with jointly chosen N and threshold) and burst features."""
     times, units = ctx.sorted_spikes()

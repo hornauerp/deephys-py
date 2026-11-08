@@ -1,0 +1,1039 @@
+{
+ "acg": {
+  "fingerprint": {
+   "array:acg": {
+    "abs_sum": 1836.4690476190476,
+    "n": 6416,
+    "n_finite": 6416,
+    "sum": 1836.4690476190476
+   },
+   "array:parent_acg": {
+    "abs_sum": 1836.4690476190476,
+    "n": 6416,
+    "n_finite": 6416,
+    "sum": 1836.4690476190476
+   }
+  },
+  "version": "1"
+ },
+ "activity": {
+  "fingerprint": {
+   "unit:CV2InterSpikeInterval": {
+    "abs_sum": 16.751043040873284,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 16.751043040873284
+   },
+   "unit:CVInterSpikeInterval": {
+    "abs_sum": 22.383821532742793,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 22.383821532742793
+   },
+   "unit:FanoFactor": {
+    "abs_sum": 35.9686607143622,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 35.9686607143622
+   },
+   "unit:FiringRate": {
+    "abs_sum": 50.78333333333333,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 50.78333333333333
+   },
+   "unit:ISIBimodality": {
+    "abs_sum": 9.4870647919868,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 9.4870647919868
+   },
+   "unit:LocalVariation": {
+    "abs_sum": 17.426943215108537,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 17.426943215108537
+   },
+   "unit:MeanInterSpikeInterval": {
+    "abs_sum": 5.54119320447737,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 5.54119320447737
+   },
+   "unit:PartialAutocorrelation": {
+    "abs_sum": 1.6772052793799483,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 1.6772052793799483
+   },
+   "unit:RevisedLocalVariation": {
+    "abs_sum": 20.086195371418036,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 20.086195371418036
+   },
+   "unit:VarianceInterSpikeInterval": {
+    "abs_sum": 4.903058337227974,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 4.903058337227974
+   }
+  },
+  "version": "2"
+ },
+ "bursts": {
+  "fingerprint": {
+   "network:BurstDuration": {
+    "abs_sum": 0.1814696510824767,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.1814696510824767
+   },
+   "network:BurstFWHM": {
+    "abs_sum": 0.07375036595397688,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.07375036595397688
+   },
+   "network:BurstFall": {
+    "abs_sum": 0.06529411893158965,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.06529411893158965
+   },
+   "network:BurstRise": {
+    "abs_sum": 0.04093588110798407,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.04093588110798407
+   },
+   "network:BurstWidth": {
+    "abs_sum": 0.110154914250856,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.110154914250856
+   },
+   "network:FallTime": {
+    "abs_sum": 0.1,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.1
+   },
+   "network:InterFiringRate": {
+    "abs_sum": 1.9063748430967897,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.9063748430967897
+   },
+   "network:IntraFiringRate": {
+    "abs_sum": 30.342712426502107,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 30.342712426502107
+   },
+   "network:MeanInterBurstInterval": {
+    "abs_sum": 3.877987645612233,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 3.877987645612233
+   },
+   "network:PeakFR": {
+    "abs_sum": 36.875,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 36.875
+   },
+   "network:RiseTime": {
+    "abs_sum": 0.1,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.1
+   },
+   "network:StdBurstDuration": {
+    "abs_sum": 0.02112970095727343,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.02112970095727343
+   },
+   "network:StdFR": {
+    "abs_sum": 0.4575396819442366,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4575396819442366
+   },
+   "network:StdInterBurstInterval": {
+    "abs_sum": 0.5656331640156582,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.5656331640156582
+   },
+   "unit:BurstFractionSpikes": {
+    "abs_sum": 7.600850223255124,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 7.600850223255124
+   }
+  },
+  "version": "2"
+ },
+ "catch22": {
+  "fingerprint": {
+   "network:CO_Embed2_Dist_tau_d_expfit_meandiff": {
+    "abs_sum": 0.12316401533526293,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.12316401533526293
+   },
+   "network:CO_FirstCrossing_acf_1e_pointOfCrossing": {
+    "abs_sum": 0.8978377265995937,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.8978377265995937
+   },
+   "network:CO_FirstMin_ac": {
+    "abs_sum": 3.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 3.0
+   },
+   "network:CO_HistogramAMI_even_5bin_ami2": {
+    "abs_sum": 0.001818355066818468,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.001818355066818468
+   },
+   "network:CO_trev_1_num": {
+    "abs_sum": 0.6437817369246257,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.6437817369246257
+   },
+   "network:DN_HistogramMode_10": {
+    "abs_sum": 0.05689929475127509,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.05689929475127509
+   },
+   "network:DN_HistogramMode_5": {
+    "abs_sum": 0.3858251947588337,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.3858251947588337
+   },
+   "network:DN_OutlierInclude_n_001_mdrmd": {
+    "abs_sum": 0.03333333333333344,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.03333333333333344
+   },
+   "network:DN_OutlierInclude_p_001_mdrmd": {
+    "abs_sum": 0.008333333333333304,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.008333333333333304
+   },
+   "network:FC_LocalSimple_mean1_taurat": {
+    "abs_sum": 0.4140332937508502,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4140332937508502
+   },
+   "network:FC_LocalSimple_mean3_stde": {
+    "abs_sum": 1.147309712355104,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.147309712355104
+   },
+   "network:IN_AutoMutualInfoStats_40_gaussian_fmmi": {
+    "abs_sum": 2.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 2.0
+   },
+   "network:MD_pNN_pnn40": {
+    "abs_sum": 0.8248540450375312,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.8248540450375312
+   },
+   "network:PD_PeriodicityWang_th0_01": {
+    "abs_sum": 33.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 33.0
+   },
+   "network:SB_BinaryStats_diff_longstretch0": {
+    "abs_sum": 8.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 8.0
+   },
+   "network:SB_BinaryStats_mean_longstretch1": {
+    "abs_sum": 4.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 4.0
+   },
+   "network:SB_MotifThree_quantile_hh": {
+    "abs_sum": 2.1533569761437614,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 2.1533569761437614
+   },
+   "network:SB_TransitionMatrix_quantile_3_ac_sumdiagcov": {
+    "abs_sum": 0.005863974738086013,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.005863974738086013
+   },
+   "network:SC_FluctAnal_2_dfa_50_1_2_logi_prop_r1": {
+    "abs_sum": 0.3617021276595745,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.3617021276595745
+   },
+   "network:SC_FluctAnal_2_rsrangefit_50_1_logi_prop_r1": {
+    "abs_sum": 0.375,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.375
+   },
+   "network:SP_Summaries_fft_area_5_1": {
+    "abs_sum": 0.29711084774351004,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.29711084774351004
+   },
+   "network:SP_Summaries_fft_wq_50": {
+    "abs_sum": 1.0615147052168636,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.0615147052168636
+   },
+   "unit:SC_CO_Embed2_Dist_tau_d_expfit_meandiff": {
+    "abs_sum": 1.8947514338788145,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 1.8947514338788145
+   },
+   "unit:SC_CO_FirstCrossing_acf_1e_pointOfCrossing": {
+    "abs_sum": 12.320919648100391,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 12.320919648100391
+   },
+   "unit:SC_CO_FirstMin_ac": {
+    "abs_sum": 46.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 46.0
+   },
+   "unit:SC_CO_HistogramAMI_even_5bin_ami2": {
+    "abs_sum": 0.03167062387208017,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.03167062387208017
+   },
+   "unit:SC_CO_trev_1_num": {
+    "abs_sum": 6.1245222702672635,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 2.405865340522425
+   },
+   "unit:SC_DN_HistogramMode_10": {
+    "abs_sum": 2.529796181824125,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 2.156121065306137
+   },
+   "unit:SC_DN_HistogramMode_5": {
+    "abs_sum": 10.437040358389485,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 10.437040358389485
+   },
+   "unit:SC_DN_OutlierInclude_n_001_mdrmd": {
+    "abs_sum": 0.14916666666666678,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.10583333333333356
+   },
+   "unit:SC_DN_OutlierInclude_p_001_mdrmd": {
+    "abs_sum": 1.5516666666666667,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.06833333333333336
+   },
+   "unit:SC_FC_LocalSimple_mean1_taurat": {
+    "abs_sum": 5.96671996067568,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 5.96671996067568
+   },
+   "unit:SC_FC_LocalSimple_mean3_stde": {
+    "abs_sum": 18.395629158757846,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 18.395629158757846
+   },
+   "unit:SC_IN_AutoMutualInfoStats_40_gaussian_fmmi": {
+    "abs_sum": 38.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 38.0
+   },
+   "unit:SC_MD_pNN_pnn40": {
+    "abs_sum": 5.132610508757297,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 5.132610508757297
+   },
+   "unit:SC_PD_PeriodicityWang_th0_01": {
+    "abs_sum": 241.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 241.0
+   },
+   "unit:SC_SB_BinaryStats_diff_longstretch0": {
+    "abs_sum": 433.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 433.0
+   },
+   "unit:SC_SB_BinaryStats_mean_longstretch1": {
+    "abs_sum": 73.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 73.0
+   },
+   "unit:SC_SB_MotifThree_quantile_hh": {
+    "abs_sum": 15.949744251514232,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 15.949744251514232
+   },
+   "unit:SC_SB_TransitionMatrix_quantile_3_ac_sumdiagcov": {
+    "abs_sum": 0.13562778758160002,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.13562778758160002
+   },
+   "unit:SC_SC_FluctAnal_2_dfa_50_1_2_logi_prop_r1": {
+    "abs_sum": 7.702127659574469,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 7.702127659574469
+   },
+   "unit:SC_SC_FluctAnal_2_rsrangefit_50_1_logi_prop_r1": {
+    "abs_sum": 5.729166666666666,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 5.729166666666666
+   },
+   "unit:SC_SP_Summaries_fft_area_5_1": {
+    "abs_sum": 4.137114561913069,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 4.137114561913069
+   },
+   "unit:SC_SP_Summaries_fft_wq_50": {
+    "abs_sum": 19.708585162754716,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 19.708585162754716
+   }
+  },
+  "version": "2"
+ },
+ "ccg": {
+  "fingerprint": {
+   "array:ccg_bd": {
+    "abs_sum": 0.0,
+    "n": 256,
+    "n_finite": 256,
+    "sum": 0.0
+   }
+  },
+  "version": "1"
+ },
+ "ddc": {
+  "fingerprint": {
+   "array:ddc_bd": {
+    "abs_sum": 115.0,
+    "n": 256,
+    "n_finite": 256,
+    "sum": 115.0
+   },
+   "array:ddc_wd_sig": {
+    "abs_sum": 0.8659048250162086,
+    "n": 256,
+    "n_finite": 256,
+    "sum": -0.009820360855166597
+   }
+  },
+  "version": "1"
+ },
+ "graph": {
+  "fingerprint": {
+   "network:Assortativity_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:Assortativity_DDC": {
+    "abs_sum": 0.07690913484775444,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.07690913484775444
+   },
+   "network:Assortativity_STTC": {
+    "abs_sum": 0.15853142987220012,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.15853142987220012
+   },
+   "network:Density_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.0
+   },
+   "network:Density_DDC": {
+    "abs_sum": 0.4791666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4791666666666667
+   },
+   "network:Density_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:GlobalEfficiency_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.0
+   },
+   "network:GlobalEfficiency_DDC": {
+    "abs_sum": 0.7354166666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7354166666666667
+   },
+   "network:GlobalEfficiency_STTC": {
+    "abs_sum": 0.8916666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.8916666666666667
+   },
+   "network:Modularity_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:Modularity_DDC": {
+    "abs_sum": 0.12249527410207942,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.12249527410207942
+   },
+   "network:Modularity_STTC": {
+    "abs_sum": 0.04504300588501586,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.04504300588501586
+   },
+   "network:RichClub1_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:RichClub1_DDC": {
+    "abs_sum": 0.4791666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4791666666666667
+   },
+   "network:RichClub1_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:RichClub2_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:RichClub2_DDC": {
+    "abs_sum": 0.4791666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4791666666666667
+   },
+   "network:RichClub2_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:RichClub3_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:RichClub3_DDC": {
+    "abs_sum": 0.4791666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4791666666666667
+   },
+   "network:RichClub3_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:RichClub4_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:RichClub4_DDC": {
+    "abs_sum": 0.4791666666666667,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.4791666666666667
+   },
+   "network:RichClub4_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:RichClub5_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:RichClub5_DDC": {
+    "abs_sum": 0.5238095238095238,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.5238095238095238
+   },
+   "network:RichClub5_STTC": {
+    "abs_sum": 0.7833333333333333,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.7833333333333333
+   },
+   "network:SmallWorldness_CCG": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:SmallWorldness_DDC": {
+    "abs_sum": 0.8888118507626085,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.8888118507626085
+   },
+   "network:SmallWorldness_STTC": {
+    "abs_sum": 1.0108077824120794,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.0108077824120794
+   },
+   "unit:Betweenness_CCG": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:Betweenness_DDC": {
+    "abs_sum": 131.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 131.0
+   },
+   "unit:Betweenness_STTC": {
+    "abs_sum": 52.00000000000001,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 52.00000000000001
+   },
+   "unit:ClusteringCoefficient_CCG": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:ClusteringCoefficient_DDC": {
+    "abs_sum": 7.724935986190519,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 7.724935986190519
+   },
+   "unit:ClusteringCoefficient_STTC": {
+    "abs_sum": 13.140853590853592,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 13.140853590853592
+   },
+   "unit:EigenCentrality_CCG": {
+    "abs_sum": 1.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 1.0
+   },
+   "unit:EigenCentrality_DDC": {
+    "abs_sum": 3.86700560345533,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 3.86700560345533
+   },
+   "unit:EigenCentrality_STTC": {
+    "abs_sum": 3.953585153152058,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 3.953585153152058
+   },
+   "unit:LocalEfficiency_CCG": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:LocalEfficiency_DDC": {
+    "abs_sum": 11.279384830096076,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 11.279384830096076
+   },
+   "unit:LocalEfficiency_STTC": {
+    "abs_sum": 14.570426795426796,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 14.570426795426796
+   }
+  },
+  "version": "1"
+ },
+ "network_regularity": {
+  "fingerprint": {
+   "network:NetworkRegularityFit": {
+    "abs_sum": 0.3659456150459744,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.3659456150459744
+   },
+   "network:NetworkRegularityFrequency": {
+    "abs_sum": 0.24166666666666664,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.24166666666666664
+   },
+   "network:NetworkRegularityMagnitude": {
+    "abs_sum": 4.354701016119506,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 4.354701016119506
+   }
+  },
+  "version": "2"
+ },
+ "qc": {
+  "fingerprint": {
+   "mask": {
+    "abs_sum": 16.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 16.0
+   },
+   "unit:amplitude_uv": {
+    "abs_sum": 1139.3704307687117,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 1139.3704307687117
+   },
+   "unit:bad_amplitude": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:bad_firing_rate": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:bad_power": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:bad_rpv": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:bad_spike_count": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:firing_rate_hz": {
+    "abs_sum": 50.78333333333333,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 50.78333333333333
+   },
+   "unit:is_axon": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:is_noisy": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:pass": {
+    "abs_sum": 16.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 16.0
+   },
+   "unit:reference_channel": {
+    "abs_sum": 120.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 120.0
+   },
+   "unit:rpv_fraction": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   },
+   "unit:spike_count": {
+    "abs_sum": 6094.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 6094.0
+   },
+   "unit:too_few_units": {
+    "abs_sum": 0.0,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0
+   }
+  },
+  "version": "1"
+ },
+ "spatial": {
+  "fingerprint": {
+   "network:BurstOriginDispersion": {
+    "abs_sum": 25.51010015033668,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 25.51010015033668
+   },
+   "network:CenterPeripheryFR_ratio": {
+    "abs_sum": 1.3385459533607682,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.3385459533607682
+   },
+   "network:CentroidSpread": {
+    "abs_sum": 26.209333434001245,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 26.209333434001245
+   },
+   "network:ChipCoverage": {
+    "abs_sum": 1.0,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 1.0
+   },
+   "network:ConvexHullArea": {
+    "abs_sum": 2756.25,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 2756.25
+   },
+   "network:DistanceFCCorrelation": {
+    "abs_sum": 0.17991616197141383,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 0.17991616197141383
+   },
+   "network:MeanBurstPropagationSpeed": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:MeanPairwiseDistance": {
+    "abs_sum": 37.48294609509497,
+    "n": 1,
+    "n_finite": 1,
+    "sum": 37.48294609509497
+   },
+   "network:SpatialDecayTau": {
+    "abs_sum": 0.0,
+    "n": 1,
+    "n_finite": 0,
+    "sum": 0.0
+   },
+   "network:SpatialFRMoransI": {
+    "abs_sum": 0.07063072825397455,
+    "n": 1,
+    "n_finite": 1,
+    "sum": -0.07063072825397455
+   },
+   "unit:DistFromCentroid": {
+    "abs_sum": 419.3493349440199,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 419.3493349440199
+   },
+   "unit:MeanFC_NearNeighbors": {
+    "abs_sum": 4.003364836427066,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 4.003364836427066
+   }
+  },
+  "version": "1"
+ },
+ "sttc": {
+  "fingerprint": {
+   "array:sttc_bu": {
+    "abs_sum": 188.0,
+    "n": 256,
+    "n_finite": 256,
+    "sum": 188.0
+   },
+   "array:sttc_wu": {
+    "abs_sum": 61.17436192617064,
+    "n": 256,
+    "n_finite": 256,
+    "sum": 61.17436192617064
+   }
+  },
+  "version": "1"
+ },
+ "unit_regularity": {
+  "fingerprint": {
+   "unit:RegularityFit": {
+    "abs_sum": 3.6781039479369397,
+    "n": 16,
+    "n_finite": 9,
+    "sum": -3.6781039479369397
+   },
+   "unit:RegularityFrequency": {
+    "abs_sum": 7.166666666666667,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 7.166666666666667
+   },
+   "unit:RegularityMagnitude": {
+    "abs_sum": 54.714553914268315,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 54.714553914268315
+   }
+  },
+  "version": "2"
+ },
+ "waveform": {
+  "fingerprint": {
+   "array:waveform_aligned": {
+    "abs_sum": 1248.003106231342,
+    "n": 4816,
+    "n_finite": 4816,
+    "sum": -0.7611962815058684
+   },
+   "unit:AUC_peak_1": {
+    "abs_sum": 0.0030625747618680983,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 0.0030625747618680983
+   },
+   "unit:AUC_peak_2": {
+    "abs_sum": 6.268536653858286,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 6.268536653858286
+   },
+   "unit:AUC_trough": {
+    "abs_sum": 6.2716357429704725,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 6.2716357429704725
+   },
+   "unit:Amplitude": {
+    "abs_sum": 1139.3704307687117,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 1139.3704307687117
+   },
+   "unit:Asymmetry": {
+    "abs_sum": 15.946668020759075,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 15.946668020759075
+   },
+   "unit:Decay": {
+    "abs_sum": 13.070542569866301,
+    "n": 16,
+    "n_finite": 16,
+    "sum": -13.070542569866301
+   },
+   "unit:HalfWidth": {
+    "abs_sum": 5.970000000000001,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 5.970000000000001
+   },
+   "unit:Rise": {
+    "abs_sum": 66.99355303413215,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 66.99355303413215
+   },
+   "unit:T2Pdelay": {
+    "abs_sum": 9.71,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 9.71
+   },
+   "unit:T2Pratio": {
+    "abs_sum": 27.47169401792573,
+    "n": 16,
+    "n_finite": 16,
+    "sum": 27.47169401792573
+   }
+  },
+  "version": "1"
+ }
+}
