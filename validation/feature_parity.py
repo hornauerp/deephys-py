@@ -43,7 +43,6 @@ KNOWN = {
     r"SmallWorld": "random rewiring",
     r"Modularity": "Louvain community detection (random order)",
     r"^sttc_bu$": "STTC links are tested against random jitter surrogates",
-    r"^(Rise|Decay)$": "slewrate state levels move with round-off in the spline interpolation",
     r"^InterFiringRate$": "touching bursts: MATLAB gives NaN, deephys skips the zero interval",
 }
 

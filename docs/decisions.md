@@ -21,6 +21,7 @@ bumps the affected stage or feature version.
 | 14 | Published cell-type method | Kept outside the default pipeline in `deephys.celltype.published` (`published_2026()`, extra `published`): supervised UMAP (umap-learn), isolation-forest seeds, distance counterexamples, with the reference run's parameters. umap-learn is not MATLAB's UMAP, so labels agree only approximately | default |
 | 15 | Kilosort template spacing on sparse electrode selections | The `hdmea` preset uses the recording's electrode pitch (median nearest-neighbour distance) for `dmin` / `dminx` when it exceeds 1.5 × the preset's 17.5 µm. Kilosort keeps a template centre every half spacing within `max_channel_distance` of an electrode and compares all pairs of centres; dense spacing on a sparse layout (e.g. every fifth electrode) multiplied detection time by tens and could stall the GPU. Dense blocks are unchanged; overrides win | default |
 | 16 | Bombcell sample-count parameters | Bombcell's Kilosort 4 defaults are sample counts for 61-sample templates. The baseline window and raw-waveform width follow the sorter's template length and trough position, and the non-somatic width thresholds are scaled by template length with Bombcell's own rule (at least 2 and 3 samples); a parameter file still overrides them | default |
+| 17 | Waveform `Rise` / `Decay` | 10-90 % slopes after the trough with levels at fixed fractions of the segment's end values (trough to repolarisation peak; that peak to the following minimum), crossing times interpolated linearly. MATLAB's `slewrate`, used before (MATLAB DeePhys feature version 5), sets its levels from a histogram of the samples, so round-off of order 1e-15 in the spline interpolation could change the value of a few units by tens of percent. MATLAB DeePhys feature version 6 uses the same definition | accepted |
 
 ## Conventions
 
@@ -70,11 +71,5 @@ bumps the affected stage or feature version.
   features). Columns carry the v1.0 names, so they cannot be mistaken for MATLAB's.
 - Bursts: `InterFiringRate` skips zero-length inter-burst intervals (touching bursts). In
   MATLAB they give 0/0 and the median, and with it the feature, is NaN.
-- Waveform `Rise` and `Decay` average MATLAB `slewrate` over the interpolated waveform.
-  `slewrate` places its state levels with a histogram, so round-off of order 1e-15 in the
-  spline interpolation (MATLAB `interp1` and scipy differ by that much) can move a sample
-  across a bin edge and change the value of a few units by tens of percent. Both
-  implementations give the same result for the same interpolated waveform; the feature
-  itself is ill-conditioned.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).

@@ -6,7 +6,7 @@ import pytest
 
 from golden_io import GOLDEN, load_case
 
-REFERENCE_TAG = "parity-ref-2026-10"
+REFERENCE_TAG = "parity-ref-2026-11"
 
 pytestmark = pytest.mark.golden
 

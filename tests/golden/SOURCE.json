@@ -1,6 +1,6 @@
 {
-  "deephys_commit": "b6cf41706e5eef719477ce3efc7a694bb1f9f828",
-  "deephys_describe": "parity-ref-2026-10",
+  "deephys_commit": "6c7f0321aacd89a3550e5e317f9d51eb1441e7db",
+  "deephys_describe": "parity-ref-2026-11",
   "matlab_version": "26.2.0.3386108 (R2026b)",
   "toolboxes": {
     "MATLAB": "26.2",
@@ -10,7 +10,7 @@
     "EconometricsToolbox": "26.2",
     "ParallelComputingToolbox": "26.2"
   },
-  "date": "2026-10-25T18:19:36Z",
+  "date": "2026-11-08T21:46:23Z",
   "n_cases": 116,
   "cases": [
     {

@@ -10,8 +10,8 @@ from golden_io import list_cases, load_case  # noqa: E402
 
 from deephys.features.common import peak_waveforms  # noqa: E402
 from deephys.features.registry import FeatureContext, compute_families  # noqa: E402
-from deephys.features.waveform import (FEATURE_NAMES, align_waveforms, slewrate,  # noqa: E402
-                                       waveform_features)
+from deephys.features.waveform import (FEATURE_NAMES, align_waveforms,  # noqa: E402
+                                       transition_slope, waveform_features)
 
 CASES = list_cases("computeWaveformFeatures")
 
@@ -115,8 +115,28 @@ def test_zero_and_nan_templates():
     assert np.isnan(al[2]).all() and not np.isnan(al[[0, 3]]).any()
 
 
-def test_slewrate_simple_step():
-    x = np.concatenate([np.zeros(20), np.linspace(0, 1, 11), np.ones(20)])
-    s = slewrate(x, 10.0)
-    assert s.shape == (1,) and s[0] == pytest.approx(1.0)  # 0.1 per sample * 10 Hz
-    assert slewrate(np.zeros(10), 10.0).size == 0
+def test_transition_slope_of_ramps():
+    up = np.linspace(-1, 0.5, 11)  # 0.15 per sample
+    assert transition_slope(up, 10.0) == pytest.approx(1.5)  # per ms at 10 samples per ms
+    assert transition_slope(up[::-1], 10.0) == pytest.approx(-1.5)
+    assert np.isnan(transition_slope(np.zeros(10), 10.0))
+    assert np.isnan(transition_slope(np.array([1.0]), 10.0))
+
+
+def test_transition_slope_spans_the_main_crossing():
+    # an early wiggle through the 10 % level before the main transition is ignored
+    x = np.array([0.0, 0.2, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0])
+    assert transition_slope(x, 1.0) == pytest.approx((0.9 - 0.1) / (7.6 - 4.4))  # 4.4: second 10 % crossing
+
+
+def test_waveform_slopes_are_stable_under_round_off():
+    rng = np.random.default_rng(0)
+    t = np.linspace(0, 3, 40)
+    wf = (0.3 * np.exp(-(t - 1.0) ** 2 / 0.02) - np.exp(-(t - 1.3) ** 2 / 0.03)
+          + 0.4 * np.exp(-(t - 1.8) ** 2 / 0.05))
+    wf = (wf / np.abs(wf).max())[None, :]
+    ref = waveform_features(wf, 10000.0)[0]
+    i = [FEATURE_NAMES.index("Rise"), FEATURE_NAMES.index("Decay")]
+    for _ in range(20):
+        got = waveform_features(wf * (1 + 1e-14 * rng.standard_normal(wf.shape)), 10000.0)[0]
+        assert np.allclose(got[i], ref[i], rtol=1e-9, atol=0)

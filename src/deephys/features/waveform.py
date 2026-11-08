@@ -2,9 +2,8 @@
 
 Features are computed on the normalised peak-channel waveform of each template (as MATLAB
 ``runQC`` stores it). Cubic spline interpolation is MATLAB's not-a-knot ``spline``; the
-alignment uses ``makima`` with extrapolation, as ``interp1`` does. ``Rise`` and ``Decay`` use
-MATLAB's ``slewrate`` (mean slew rate over the 10-90 % transitions of the bilevel waveform),
-reproduced below.
+alignment uses ``makima`` with extrapolation, as ``interp1`` does. ``Rise`` and ``Decay`` are 10-90 %
+slopes after the trough (``transition_slope``).
 """
 
 from __future__ import annotations
@@ -34,72 +33,32 @@ def _trapz(seg: np.ndarray) -> float:
     return float(np.sum(seg[:-1] + seg[1:]) / 2) if seg.size > 1 else 0.0
 
 
-# ---- slewrate (Signal Processing Toolbox) --------------------------------------------------
+# ---- 10-90 % transition slope -------------------------------------------------------------
 
-def _state_levels(x: np.ndarray, nbins: int = 100) -> tuple[float, float]:
-    lo, hi = float(x.min()), float(x.max())
-    denom = hi - lo or np.finfo(float).eps
-    idx = nbins * (x - lo) / denom
-    idx = np.ceil(idx) + (idx == 0)
-    idx = idx[(idx >= 1) & (idx <= nbins)].astype(int)
-    hist = np.bincount(idx, minlength=nbins + 1)[1:].astype(float)
-    dy = (hi - lo) / nbins
-    nz = np.nonzero(hist > 0)[0] + 1  # 1-based
-    if nz.size == 0:
-        return np.nan, np.nan
-    i_low, i_high = nz[0], nz[-1]
-    mid = i_low + (i_high - i_low) // 2
-    l_hist = hist[i_low - 1:mid]
-    u_hist = hist[mid - 1:i_high]
-    return (lo + dy * (i_low + np.argmax(l_hist) - 0.5),
-            lo + dy * (mid + np.argmax(u_hist) - 0.5))
+def _crossings(x: np.ndarray, level: float, d: float) -> np.ndarray:
+    """Fractional 1-based positions where ``x`` passes ``level`` in direction ``d``."""
+    k = np.nonzero((d * x[:-1] < d * level) & (d * x[1:] >= d * level))[0]
+    return k + 1 + (level - x[k]) / (x[k + 1] - x[k])
 
 
-def _linterp(ypre, ypost, xpre, xpost, x):
-    return ypre + (ypost - ypre) * (x - xpre) / (xpost - xpre)
+def transition_slope(x: np.ndarray, samples_per_ms: float) -> float:
+    """10-90 % slope of a segment from one extreme (first value) to the other (last value).
 
-
-def slewrate(x: np.ndarray, fs: float) -> np.ndarray:
-    """MATLAB ``slewrate(x, fs)``: one slew rate per 10-90 % transition (empty if none)."""
+    MATLAB ``computeWaveformFeatures``'s ``transitionSlope``: levels at 10, 50 and 90 % of the
+    way from the first to the last value; the slope spans the last 10 % crossing before the
+    first 50 % crossing and the first 90 % crossing after it (linear interpolation), in
+    amplitude per ms. NaN for fewer than two samples or a flat segment. The levels depend
+    continuously on the samples, so round-off changes the result only by round-off.
+    """
     x = np.asarray(x, dtype=float).ravel()
-    t = np.arange(x.size) / fs
-    s_lo, s_hi = _state_levels(x)
-    amp = (s_hi - s_lo) / 100
-    lwr_bnd, upr_bnd = s_lo + 2 * amp, s_lo + 98 * amp
-    lwr_ref, mid_ref, upr_ref = s_lo + 10 * amp, s_lo + 50 * amp, s_lo + 90 * amp
-    state = np.nonzero((x < lwr_bnd) | (x > upr_bnd))[0]
-    if state.size < 2:
-        return np.empty(0)
-    pre_s, post_s = state[:-1], state[1:]
-    tr = np.nonzero(((x[pre_s] < lwr_bnd) & (upr_bnd < x[post_s]))
-                    | ((x[pre_s] > upr_bnd) & (lwr_bnd > x[post_s])))[0]
-    out = []
-    for k in tr:
-        a, b = pre_s[k], post_s[k]
-        pol = 1 if x[a] < lwr_bnd else -1
-        pre_ref, post_ref = (lwr_ref, upr_ref) if pol > 0 else (upr_ref, lwr_ref)
-        if pol > 0:
-            m = a + np.nonzero((x[a:b] <= mid_ref) & (mid_ref < x[a + 1:b + 1]))[0][0]
-            r_pre = a + np.nonzero(x[a:m + 2] < pre_ref)[0][-1]
-            r_post = m + np.nonzero(post_ref < x[m:b + 1])[0][0] - 1
-        else:
-            m = a + np.nonzero((x[a:b] >= mid_ref) & (mid_ref > x[a + 1:b + 1]))[0][0]
-            r_pre = a + np.nonzero(x[a:m + 2] >= pre_ref)[0][-1]
-            r_post = m + np.nonzero(post_ref > x[m:b + 1])[0][0] - 1
-        t_pre = _linterp(t[r_pre], t[r_pre + 1], x[r_pre], x[r_pre + 1], pre_ref)
-        t_post = _linterp(t[r_post], t[r_post + 1], x[r_post], x[r_post + 1], post_ref)
-        # polaritySelect(pol, whenPositive, whenNegative) = (sum + diff * pol) / 2
-        t_upper = ((t_post + t_pre) + (t_post - t_pre) * pol) / 2
-        t_lower = ((t_post + t_pre) - (t_post - t_pre) * pol) / 2
-        out.append((upr_ref - lwr_ref) / (t_upper - t_lower))
-    return np.array(out)
-
-
-def _mean_slew(seg: np.ndarray, fs: float) -> float:
-    if seg.size <= 1:
+    if x.size < 2 or x[-1] == x[0]:
         return np.nan
-    s = slewrate(seg, fs)
-    return float(np.mean(s)) if s.size else np.nan
+    d = float(np.sign(x[-1] - x[0]))
+    lv = x[0] + np.array([0.1, 0.5, 0.9]) * (x[-1] - x[0])
+    t10, t50, t90 = (_crossings(x, v, d) for v in lv)
+    t_lo = t10[t10 <= t50[0]][-1]
+    t_hi = t90[t90 >= t50[0]][0]
+    return float((lv[2] - lv[0]) / (t_hi - t_lo) * samples_per_ms)
 
 
 # ---- waveform features ---------------------------------------------------------------------
@@ -162,10 +121,10 @@ def _unit_features(w: np.ndarray, n_q: int, ms: int, dt_ms: float, per_ms: float
         else:
             auc2 = dt_ms * _trapz(w[Z(zp + 1) - 1:])
 
-    rise = _mean_slew(w[t - 1:p2_abs], ms)
+    rise = transition_slope(w[t - 1:p2_abs], ms)
     dec = w[p2_abs - 1:]
     dec = dec[:int(np.argmax(dec == dec.min())) + 1]
-    decay = _mean_slew(dec, ms)
+    decay = transition_slope(dec, ms)
 
     below = w < trough / 2
     if below[t - 1]:
@@ -225,7 +184,7 @@ def align_waveforms(norm_wf: np.ndarray, sampling_rate: float, target_sr: float 
     return full, times
 
 
-@register("waveform", "1", WaveformParams, ["unit"])
+@register("waveform", "2", WaveformParams, ["unit"])
 def waveform_family(ctx: FeatureContext, p: WaveformParams) -> FamilyResult:
     """Waveform shape features, amplitude and trough-aligned waveforms of each unit."""
     templates = ctx.templates_raw if p.source == "raw" else ctx.templates_uv
