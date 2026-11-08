@@ -21,6 +21,10 @@ def test_rel_diff_is_symmetric_and_zero_for_zeros():
     assert rel_diff(a, b)[1] == pytest.approx(0.1 / 1.1)
 
 
+def test_round_off_around_zero_is_not_a_difference():
+    assert rel_diff(np.array([1e-17, 1e-3]), np.array([0.0, 0.0])).tolist() == [0.0, 1.0]
+
+
 @pytest.mark.parametrize("max_rel, nan_mm, expected", [
     (0.0, 0, "exact"), (1e-8, 0, "close"), (1e-4, 0, "numeric"), (0.1, 0, "differs"),
     (0.0, 2, "nan_mismatch"), (np.nan, 0, "all_nan")])

@@ -53,12 +53,14 @@ def provenance(**others: str | Path) -> dict[str, Any]:
     return out
 
 
-def rel_diff(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """|a - b| / max(|a|, |b|); 0 where both are 0."""
+def rel_diff(a: np.ndarray, b: np.ndarray, atol: float = 1e-12) -> np.ndarray:
+    """|a - b| / max(|a|, |b|); 0 where |a - b| <= atol (round-off around zero, e.g. 1e-17
+    in one implementation and exactly 0 in the other, is not a relative difference of 1)."""
     a, b = np.asarray(a, float), np.asarray(b, float)
+    d = np.abs(a - b)
     scale = np.maximum(np.abs(a), np.abs(b))
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(scale > 0, np.abs(a - b) / scale, 0.0)
+        return np.where(d > atol, d / scale, 0.0)
 
 
 def tier(max_rel: float, nan_mismatch: int) -> str:
