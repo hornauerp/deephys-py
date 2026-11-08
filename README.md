@@ -74,6 +74,11 @@ Feature exploration, phenotyping (classification, regression, dimensionality red
 single-cell clustering, culture-level time courses), cell types, E/I analysis and transfer:
 see `docs/workflows.md`.
 
+## Validation
+
+`validation/` holds the scripts that check deephys against MATLAB DeePhys and independent
+labels on real data (feature parity, cell-type benchmark); see `validation/README.md`.
+
 ## Layout
 
 | Package | Content |

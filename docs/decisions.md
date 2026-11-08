@@ -70,5 +70,11 @@ bumps the affected stage or feature version.
   features). Columns carry the v1.0 names, so they cannot be mistaken for MATLAB's.
 - Bursts: `InterFiringRate` skips zero-length inter-burst intervals (touching bursts). In
   MATLAB they give 0/0 and the median, and with it the feature, is NaN.
+- Waveform `Rise` and `Decay` average MATLAB `slewrate` over the interpolated waveform.
+  `slewrate` places its state levels with a histogram, so round-off of order 1e-15 in the
+  spline interpolation (MATLAB `interp1` and scipy differ by that much) can move a sample
+  across a bin edge and change the value of a few units by tens of percent. Both
+  implementations give the same result for the same interpolated waveform; the feature
+  itself is ill-conditioned.
 - DDC: a silent unit gives zero significant links, not the NaN matrix MATLAB returns
   (its all-NaN check runs after the diagonal is zeroed and never fires).
