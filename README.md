@@ -14,7 +14,7 @@ data is ongoing, and APIs and defaults may still change. The MATLAB DeePhys rele
 Analysis environment (features, ML, import of existing sortings):
 
 ```
-pip install -e ".[test]"                 # optional extras: plots, published, slurm
+pip install -e ".[test]"                 # optional extras: plots, slurm
 ```
 
 Sorting environment (Kilosort 4 on a CUDA GPU, Bombcell): see `environment-sorting.yml`.
@@ -88,7 +88,7 @@ labels on real data (feature parity, cell-type benchmark); see `validation/READM
 | `deephys.features` | feature registry and feature families |
 | `deephys.pipeline` | stages, manifest, content-addressed cache, local and SLURM runners |
 | `deephys.ml` | normalisation, cross-validation, estimators, importance |
-| `deephys.celltype` | responders, graph, seeds, label propagation, composition; the published method (`celltype.published`, extra `published`) |
+| `deephys.celltype` | responders, graph, seeds, label propagation, composition, cell-type-stratified features |
 | `deephys.ei` | E/I analyses |
 | `deephys.plotting` | figures from returned diagnostics |
 | `deephys.config` | validated configuration and presets |

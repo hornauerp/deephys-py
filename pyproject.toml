@@ -40,8 +40,6 @@ sorting = [
 ]
 slurm = ["submitit>=1.5"]
 plots = ["matplotlib>=3.8", "umap-learn>=0.5"]
-# Legacy published_2026 cell-type method (supervised UMAP, isolation forest)
-published = ["umap-learn>=0.5"]
 test = ["pytest>=8", "hypothesis>=6.100"]
 docs = ["mkdocs-material", "mkdocstrings[python]"]
 

@@ -95,7 +95,7 @@ def validation_set(inp, group: pd.Series, control: str, validation: str, bin_s: 
 
 
 def score(units: pd.DataFrame, val: pd.DataFrame) -> dict:
-    """AUC of P(inhibitory) (when the method gives one) and balanced accuracy of the labels."""
+    """AUC of P(inhibitory) (units with a finite value) and balanced accuracy of the labels."""
     v = val[val["truth"] > 0].join(units[["label", "p_inhibitory"]], how="inner")
     v = v[np.isfinite(v["label"])]
     out = {"n_inhibitory_truth": int((v["truth"] == 2).sum()),
@@ -124,8 +124,6 @@ def main(argv=None) -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[42])
     ap.add_argument("--bin", type=float, default=20.0)
     ap.add_argument("--min-rate", type=float, default=0.1)
-    ap.add_argument("--method", choices=["default", "published"], default="default",
-                    help="published: celltype.published (needs umap-learn)")
     ap.add_argument("--norm-column", default="culture",
                     help="normalisation groups: a metadata column or 'culture' (default)")
     args = ap.parse_args(argv)
@@ -145,13 +143,7 @@ def main(argv=None) -> int:
     runs = []
     for seed in args.seeds:
         candidates = group[group == args.candidate].index.tolist()
-        if args.method == "published":
-            from deephys.celltype.published import published_2026, run_published
-
-            res = run_published(inp, published_2026().model_copy(update={"seed": seed}),
-                                candidate_cultures=candidates)
-        else:
-            res = run_celltype(inp, CellTypeParams(seed=seed), candidate_cultures=candidates)
+        res = run_celltype(inp, CellTypeParams(seed=seed), candidate_cultures=candidates)
         u = res.units.copy()
         u["group"] = u["culture"].map(group)
         if by is not None:

@@ -90,9 +90,6 @@ mixing and E/I balance maps; needs the unit positions `x_um` / `y_um` the featur
 stores). Graph and correlation groups need the `ccg` / `sttc` feature families; the burst
 group detects bursts with the well's own `bursts` parameters.
 
-The published method is kept apart: `deephys.celltype.published.run_published` with
-`published_2026()` (extra `published`).
-
 ## 5. E/I analysis (tutorial 5)
 
 ```python

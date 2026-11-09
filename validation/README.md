@@ -58,9 +58,7 @@ it builds an independent validation set from the validation cultures' responders
 calibrated on the control cultures; see the script's docstring) and reports AUC and balanced
 accuracy of the labels on it.
 
-`--method published` runs `deephys.celltype.published` (the published 2026 route; needs
-umap-learn) instead of the default path; `--norm-column` sets its normalisation groups. It gives
-labels only, so the validation set scores balanced accuracy, not AUC.
+`--norm-column` sets the normalisation groups (default: one per culture).
 
 ## Cell types: MATLAB DeePhys on the same recordings
 
