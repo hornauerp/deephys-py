@@ -25,7 +25,7 @@ class QCParams(FamilyParams):
     axon: float | None = 0.8  # max (positive peak / negative peak) of the normalised waveform
     noise: float | None = 14.0  # max slope changes in the cut-out, defined at 10 kHz
     noise_cutout_ms: tuple[float, float] = (-1.0, 1.0)
-    power_cutoff: float | None = 1.3
+    power_cutoff: float | None = 1.3  # on the reference grid of check_power
     min_spike_count: int = 10
     n_units_min: int = 10
     rate_reference: str = "parent"  # "parent" | "recording"
@@ -35,15 +35,26 @@ def _round_half_away(x: float) -> float:
     return float(np.sign(x) * np.floor(np.abs(x) + 0.5))
 
 
-def check_power(norm_wf: np.ndarray, cutoff: float) -> np.ndarray:
+POWER_REF_FS = 10000.0  # grid the power cut-off was set on: Kilosort 2.5 templates at 10 kHz
+POWER_REF_SAMPLES = 82
+
+
+def check_power(norm_wf: np.ndarray, cutoff: float, fs: float = POWER_REF_FS) -> np.ndarray:
     """Bad if the largest spectral power of the normalised waveform exceeds ``cutoff``.
 
-    ``power[k] = |FFT(w)[k]|^2 / n`` over all ``n`` bins (DC included) of the ``n``-sample
-    waveform ``w``; the unit is bad if ``max_k power[k] > cutoff``. Waveforms without finite
-    values give NaN power and are not flagged here. ``norm_wf`` is ``[unit, sample]``.
+    ``power[k] = |FFT(w)[k]|^2 / 82 * (10 kHz / fs)^2`` for the bins up to 5 kHz (DC
+    included) of the waveform ``w`` sampled at ``fs`` and zero-padded to at least 8.2 ms: the
+    power the same spike has as an 82-sample template at 10 kHz, where the cut-off was set,
+    on that template's frequency grid. ``|FFT|^2 / n`` itself grows with the sampling rate
+    and shrinks with the template length, so a fixed cut-off rejected most realistic units at
+    20 kHz and short Kilosort 4 templates more often than long ones. The unit is bad if
+    ``max_k power[k] > cutoff``. Waveforms without finite values give NaN power and are not
+    flagged here. ``norm_wf`` is ``[unit, sample]``.
     """
-    n = norm_wf.shape[1]
-    power = np.abs(np.fft.fft(norm_wf, axis=1)) ** 2 / n
+    n = max(norm_wf.shape[1], int(round(POWER_REF_SAMPLES * fs / POWER_REF_FS)))
+    keep = np.abs(np.fft.fftfreq(n, 1.0 / fs)) <= POWER_REF_FS / 2
+    power = (np.abs(np.fft.fft(norm_wf, n=n, axis=1)[:, keep]) ** 2 / POWER_REF_SAMPLES
+             * (POWER_REF_FS / fs) ** 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         mx = np.nanmax(power, axis=1) if power.size else np.empty(norm_wf.shape[0])
@@ -97,7 +108,7 @@ def _rpv_fraction(t: np.ndarray, period: float) -> float:
     return float(np.sum(np.diff(t) < period) / max(t.size - 1, 1))
 
 
-@register("qc", "1", QCParams, level=["unit"], filters_units=True)
+@register("qc", "2", QCParams, level=["unit"], filters_units=True)
 def qc(ctx: FeatureContext, p: QCParams) -> FamilyResult:
     """Unit quality control (waveform, amplitude, firing rate, refractory violations)."""
     uids = [int(u) for u in ctx.unit_ids]
@@ -125,7 +136,7 @@ def qc(ctx: FeatureContext, p: QCParams) -> FamilyResult:
         bad_power = np.zeros(n, dtype=bool)
         skipped.append("power")
     else:
-        bad_power = check_power(norm_wf, p.power_cutoff)
+        bad_power = check_power(norm_wf, p.power_cutoff, ctx.sampling_frequency)
 
     # Amplitude: criterion needs a plausible uV scale, otherwise it is skipped
     amps = (np.full(n, np.nan) if ctx.amplitude_uv is None

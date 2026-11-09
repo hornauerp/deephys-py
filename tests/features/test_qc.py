@@ -70,20 +70,40 @@ def test_baseline_passes_and_layout():
 
 def test_power_flips_only_broad_unit():
     ctx = _ctx()
-    ctx.templates_raw[3, :, 0] = _wf(sigma=9)
+    ctx.templates_raw[3, :, 0] = _wf(sigma=12)  # 0.6 ms SD at 20 kHz
     res = _run(ctx)
     assert _flag(res, "bad_power") == [103] and res.unit["pass"].sum() == 4
     assert _flag(_run(ctx, power_cutoff=None), "bad_power") == []
 
 
 def test_power_formula():
-    # a single -1 sample of n = 9: every bin has |fft|^2 / n = 1 / 9
+    # at 10 kHz: a single -1 sample has |fft|^2 = 1 in every bin, power 1 / 82
     w = np.array([-1.0] + [0.0] * 8)[None]
-    assert check_power(w, 1.0 / 9 * 0.99)[0] and not check_power(w, 1.0 / 9 * 1.01)[0]
-    # DC bin counts: constant waveform of n samples has power n
-    assert check_power(np.ones((1, 16)), 15.9)[0] and not check_power(np.ones((1, 16)), 16.1)[0]
+    assert check_power(w, 1.0 / 82 * 0.99)[0] and not check_power(w, 1.0 / 82 * 1.01)[0]
+    # DC bin counts: a constant waveform of 16 samples has power 16^2 / 82
+    c = 256 / 82
+    assert check_power(np.ones((1, 16)), c * 0.99)[0] and not check_power(np.ones((1, 16)), c * 1.01)[0]
     # all-NaN waveform is not flagged
     assert not check_power(np.full((1, 8), np.nan), 0.0)[0]
+
+
+def test_power_independent_of_sampling_rate_and_template_length():
+    def spike(fs, length_ms):
+        # trough at 0.6 ms, repolarisation over by 1.4 ms: inside the shortest window (2.1 ms)
+        t = (np.arange(int(round(length_ms * fs / 1000))) - 0.6 * fs / 1000) / fs * 1000  # ms
+        w = -np.exp(-0.5 * (t / 0.15) ** 2) + 0.3 * np.exp(-0.5 * ((t - 0.5) / 0.25) ** 2)
+        return (w / np.abs(w).max())[None]
+
+    def power(w, fs):  # smallest cut-off that passes the unit
+        lo, hi = 0.0, 10.0
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if check_power(w, mid, fs)[0] else (lo, mid)
+        return hi
+
+    ref = power(spike(10000.0, 8.2), 10000.0)
+    for fs, length in ((20000.0, 8.2), (30000.0, 8.2), (10000.0, 2.1), (20000.0, 3.05)):
+        assert power(spike(fs, length), fs) == pytest.approx(ref, rel=0.02)
 
 
 def test_amplitude_range():
@@ -223,7 +243,7 @@ def test_rate_reference_parent_vs_recording():
 def test_too_few_units():
     ctx = _ctx(n=4)
     ctx.amplitude_uv[0] = 4000.0
-    ctx.templates_raw[0, :, 0] = _wf(sigma=9)  # one failing unit
+    ctx.templates_raw[0, :, 0] = _wf(sigma=12)  # one failing unit
     with pytest.warns(RuntimeWarning, match="fewer than"):
         res = qc(ctx, QCParams(n_units_min=4))
     assert not res.mask.any() and res.unit["too_few_units"].all()
@@ -264,7 +284,8 @@ def test_matches_matlab_reference():
     assert no_wf.sum() == 1
     off = dict(amplitude_uv=None, firing_rate_hz=None, rpv=None, axon=None, noise=None,
                power_cutoff=None, min_spike_count=0, n_units_min=0, rate_reference="recording")
-    on = dict(bad_power=("power_cutoff", 1.3), bad_amplitude=("amplitude_uv", (20.0, 1000.0)),
+    # power reference: MATLAB runQC at the file's cut-off (power_reference.m, validation notes)
+    on = dict(bad_power=("power_cutoff", float(d["power_cutoff"].item())), bad_amplitude=("amplitude_uv", (20.0, 1000.0)),
               bad_firing_rate=("firing_rate_hz", (0.01, 100.0)), bad_rpv=("rpv", 0.02),
               is_axon=("axon", 0.8), is_noisy=("noise", 14.0), bad_spike_count=("min_spike_count", 10))
     for col, (key, val) in on.items():

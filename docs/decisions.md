@@ -26,6 +26,7 @@ bumps the affected stage or feature version.
 | 19 | Cell-type label output | Graph labels (propagation from the seeds) are the `label` column; the per-culture composition labels are extra columns (`label_composition`, `p_inhibitory_composition`) | accepted |
 | 20 | `spikeRhythmicity` (MATLAB, used only by the hiPSC ACG analysis) | Not ported. On real units it calls 82–90 % of trains rhythmic, shuffled trains as often, so it detects single-unit regularity, which the activity (`LocalVariation`, `RevisedLocalVariation`, `CV2InterSpikeInterval`) and `unit_regularity` families already measure | accepted |
 | 21 | Curation preset | `strict_curation` (Bombcell GOOD and Kilosort good; was `published_2026`, renamed with the removal of the published method) | accepted |
+| 22 | QC power criterion | The largest squared FFT magnitude of the normalised peak waveform is taken as the same spike would have as an 82-sample template at 10 kHz, where the cut-off of 1.3 was set: zero-padded to at least 8.2 ms, bins up to 5 kHz, scaled by (10 kHz / fs)^2 / 82 (QC family version 2, MATLAB DeePhys feature version 7). The squared magnitude divided by the template length, used before, grows with the sampling rate and shrinks with the template length: the same spikes failed at 20 kHz (38 % of synthetic units, 0 % at 10 kHz), and 21-sample Kilosort 4 templates at 10 kHz got about 4 times the power of 82-sample Kilosort 2.5 templates (5.6 % of one well's units failed on power alone, none now). Unchanged for 82-sample templates at 10 kHz | accepted |
 
 ## Conventions
 
