@@ -30,7 +30,7 @@ EXTENSIONS = (
     "template_metrics",
     "correlograms",
 )
-WAVEFORM_SOURCES = ("kilosort", "analyzer")
+WAVEFORM_SOURCES = ("auto", "analyzer", "kilosort")
 
 
 # ------------------------------------------------------------------ filtering
@@ -280,8 +280,13 @@ def _analyzer_templates(analyzer: Any) -> KilosortTemplates:
     argmin = np.argmin(flat, axis=1)
     peak = argmin % dense.shape[2]
     amp = -flat[np.arange(flat.shape[0]), argmin].astype(np.float64)
+    ids = np.asarray(analyzer.unit_ids)
+    try:  # integer ids, as from the Kilosort templates
+        ids = np.array([int(u) for u in ids], dtype=np.int64)
+    except (TypeError, ValueError):
+        pass
     return KilosortTemplates(
-        unit_ids=np.asarray(analyzer.unit_ids),
+        unit_ids=ids,
         templates_uv=dense,
         amplitude_uv=amp,
         peak_channel=peak.astype(np.int64),
@@ -293,7 +298,7 @@ def run_analyze(
     recording_pieces: Sequence[BaseRecording],
     sorting: BaseSorting,
     folder: str | Path,
-    waveform_source: str = "kilosort",
+    waveform_source: str = "auto",
     sorter_folder: str | Path | None = None,
     gain_to_uv: float | None = None,
     highpass_hz: float = 150.0,
@@ -317,9 +322,11 @@ def run_analyze(
     folder
         Output folder (``analyzer`` and the templates file are created inside).
     waveform_source
-        ``"kilosort"`` (templates from ``sorter_folder``, written to
-        ``templates_kilosort.npz``) or ``"analyzer"`` (``templates_analyzer.npz``). The
-        analyzer is computed in both cases.
+        ``"auto"`` (default): the analyzer's templates, the mean of up to
+        ``max_spikes_per_unit`` filtered spikes in uV (``templates_analyzer.npz``), or the
+        Kilosort templates of ``sorter_folder`` if those cannot be extracted. ``"analyzer"``
+        or ``"kilosort"`` (``templates_kilosort.npz``) force one source. The analyzer is
+        computed in every case; ``waveform_source`` in the result is the source used.
     sorter_folder
         Required for ``"kilosort"``; read only.
     gain_to_uv
@@ -368,6 +375,20 @@ def run_analyze(
         for name in EXTENSIONS[1:]:
             analyzer.compute(name, **(job_kwargs if name in ("waveforms", "noise_levels") else {}))
 
+    templates = None
+    if waveform_source == "analyzer":
+        templates = _analyzer_templates(analyzer)
+    elif waveform_source == "auto":
+        try:
+            templates = _analyzer_templates(analyzer)
+            if not np.isfinite(templates.templates_uv).any():
+                raise ValueError("no finite analyzer template")
+            waveform_source = "analyzer"
+        except Exception as err:  # noqa: BLE001 - any extraction problem falls back
+            if sorter_folder is None:
+                raise
+            logger.warning("Analyzer templates unavailable (%s); using the Kilosort templates", err)
+            templates, waveform_source = None, "kilosort"
     if waveform_source == "kilosort":
         if gain_to_uv is None:
             gain_to_uv = float(np.median(recording.get_channel_gains()))
@@ -375,7 +396,6 @@ def run_analyze(
         templates = kilosort_templates_uv(sorter_folder, gain_to_uv, unit_ids=ids)
         templates_file = folder / "templates_kilosort.npz"
     else:
-        templates = _analyzer_templates(analyzer)
         templates_file = folder / "templates_analyzer.npz"
     templates.to_npz(templates_file)
 

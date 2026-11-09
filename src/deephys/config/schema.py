@@ -47,7 +47,8 @@ class CurationConfig(_Strict):
 
 
 class AnalyzeConfig(_Strict):
-    waveform_source: Literal["kilosort", "analyzer"] = "kilosort"
+    # "auto": analyzer templates (mean filtered spikes, uV), else the sorter's templates.npy
+    waveform_source: Literal["auto", "analyzer", "kilosort"] = "auto"
     highpass_hz: float = Field(default=150.0, gt=0)
     max_spikes_per_unit: int = Field(default=500, gt=0)
     sparsity_radius_um: float = Field(default=100.0, gt=0)

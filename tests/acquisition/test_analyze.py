@@ -267,3 +267,25 @@ def test_prepare_experiment_return_pieces(tmp_path, electrodes):
     filt = an.filtered_concatenation(pieces)
     assert filt.get_num_samples() == rec.get_num_samples()
     assert len(rc.prepare_experiment(exp, return_pieces=False)) == 3
+
+
+def test_auto_source_prefers_analyzer_and_falls_back(tmp_path, monkeypatch):
+    _, pieces, sorting = _ground_truth(gain=2.0)
+    ks = tmp_path / "sorter"
+    templates = _ks_from_sorting(ks, sorting)
+    out = an.run_analyze(pieces, sorting, tmp_path / "a" / "analyze", sorter_folder=ks,
+                         max_spikes_per_unit=50)
+    assert out["waveform_source"] == "analyzer"
+    assert out["templates_file"] == "analyze/templates_analyzer.npz"
+
+    def broken(analyzer):
+        raise RuntimeError("no templates")
+
+    monkeypatch.setattr(an, "_analyzer_templates", broken)
+    out = an.run_analyze(pieces, sorting, tmp_path / "b" / "analyze", sorter_folder=ks,
+                         max_spikes_per_unit=50)
+    assert out["waveform_source"] == "kilosort"
+    np.testing.assert_allclose(an.load_templates(tmp_path / "b", out).templates_uv, templates * 2.0,
+                               rtol=1e-5)
+    with pytest.raises(RuntimeError, match="no templates"):  # nothing to fall back to
+        an.run_analyze(pieces, sorting, tmp_path / "c" / "analyze", max_spikes_per_unit=50)
