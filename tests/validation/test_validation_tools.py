@@ -101,3 +101,26 @@ def test_validation_set_leaves_out_units_below_the_rate_floor():
     kind = inp.rates.drop_duplicates("unit_key").set_index("unit_key")["kind"]
     # decreasers fall to 0.1-0.4 Hz under the drug
     assert not set(kind[kind == "dec"].index) & set(val.index)
+
+
+def test_external_matrix_skips_a_header_row(tmp_path):
+    from transfer_benchmark import _matrix
+
+    (tmp_path / "h.csv").write_text("Var1,Var2\n1,2\n3,4\n")
+    (tmp_path / "n.csv").write_text("1,2\n3,4\n")
+    assert _matrix(tmp_path / "h.csv").tolist() == [[1.0, 2.0], [3.0, 4.0]]
+    assert _matrix(tmp_path / "n.csv").tolist() == [[1.0, 2.0], [3.0, 4.0]]
+
+
+def test_external_acgs_from_spikes_use_the_training_grid(tmp_path):
+    from transfer_benchmark import load_external
+
+    (tmp_path / "wf.csv").write_text("0,-1,0.5,0\n0,-1,0.3,0\n")
+    (tmp_path / "sp.csv").write_text("0,0.010\n0,0.012\n1,0.5\n")
+    args = SimpleNamespace(waveforms=tmp_path / "wf.csv", spikes=tmp_path / "sp.csv", acgs=None,
+                           acg_bin=None, acg_lag=None, units=None, group=None, label_column=None,
+                           inhibitory=[], excitatory=[], sampling_rate=20000.0)
+    ext = load_external(args, 0.0005, 0.01)
+    assert ext["acgs"].shape == (2, 41)
+    assert ext["acgs"][0].sum() == 2 and ext["acgs"][1].sum() == 0  # one pair at +-2 ms
+    assert (ext["truth"] == 0).all()

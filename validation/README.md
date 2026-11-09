@@ -57,3 +57,38 @@ fraction pooled, per culture group and per `--by` group. With `--control` and `-
 it builds an independent validation set from the validation cultures' responders (thresholds
 calibrated on the control cultures; see the script's docstring) and reports AUC and balanced
 accuracy of the labels on it.
+
+`--method published` runs `deephys.celltype.published` (the published 2026 route; needs
+umap-learn) instead of the default path; `--norm-column` sets its normalisation groups. It gives
+labels only, so the validation set scores balanced accuracy, not AUC.
+
+## Cell types: MATLAB DeePhys on the same recordings
+
+```
+python validation/celltype_matlab.py <project> <celltype_benchmark output> --out <folder>
+    --deephys-matlab <checkout> --group-column <column> --candidate <v> --control <v>
+    --validation <v> [--identity-keys ...] [--seed 42]
+```
+
+Exports every recording with a dose as frames of its parent sorting, runs MATLAB DeePhys's
+default cell-type path on them (`matlab/celltype_windows.m`, including
+`validateIndependentResponders`) and compares stage by stage with the deephys run: responders,
+seeds, labels, and the AUC of each classifier's P(inhibitory) on both validation sets (deephys's
+and MATLAB's).
+
+## Transfer to other preparations
+
+```
+python validation/transfer_benchmark.py <project> --out <folder> --group-column <column>
+    --candidate <v> --waveforms <csv> --sampling-rate <Hz>
+    (--acgs <csv> --acg-bin <s> --acg-lag <s> | --spikes <csv>)
+    [--units <csv> --group <column> --label-column <column> --inhibitory ... --excitatory ...]
+    [--setting default|transfer] [--acg-smoothing <ms>|auto] [--cutoff auto|<p>]
+```
+
+Trains the default cell-type path on the project, maps external units (raw waveforms, ACGs or
+spike times) into its feature space and labels them through the joint graph, with the
+label-free cut-off by default. Reports the inhibitory fraction and, with ground-truth labels,
+AUC, balanced accuracy and the confusion matrix. `transfer` drops the per-group z-score and uses
+±50 ms ACGs and a short waveform window, for data whose class composition is not representative
+or whose waveforms are short.

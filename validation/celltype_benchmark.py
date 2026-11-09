@@ -95,12 +95,15 @@ def validation_set(inp, group: pd.Series, control: str, validation: str, bin_s: 
 
 
 def score(units: pd.DataFrame, val: pd.DataFrame) -> dict:
+    """AUC of P(inhibitory) (when the method gives one) and balanced accuracy of the labels."""
     v = val[val["truth"] > 0].join(units[["label", "p_inhibitory"]], how="inner")
-    v = v[np.isfinite(v["p_inhibitory"])]
+    v = v[np.isfinite(v["label"])]
     out = {"n_inhibitory_truth": int((v["truth"] == 2).sum()),
            "n_excitatory_truth": int((v["truth"] == 1).sum())}
     if out["n_inhibitory_truth"] and out["n_excitatory_truth"]:
-        out["auc"] = float(roc_auc_score(v["truth"] == 2, v["p_inhibitory"]))
+        p = v[np.isfinite(v["p_inhibitory"])]
+        if (p["truth"] == 2).any() and (p["truth"] == 1).any():
+            out["auc"] = float(roc_auc_score(p["truth"] == 2, p["p_inhibitory"]))
         out["balanced_accuracy"] = float(balanced_accuracy_score(v["truth"] == 2, v["label"] == 2))
     return out
 
@@ -121,6 +124,10 @@ def main(argv=None) -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[42])
     ap.add_argument("--bin", type=float, default=20.0)
     ap.add_argument("--min-rate", type=float, default=0.1)
+    ap.add_argument("--method", choices=["default", "published"], default="default",
+                    help="published: celltype.published (needs umap-learn)")
+    ap.add_argument("--norm-column", default="culture",
+                    help="normalisation groups: a metadata column or 'culture' (default)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -128,7 +135,7 @@ def main(argv=None) -> int:
     t0 = time.time()
     kw = {} if args.qc == "strict" else {"accepted_types": None, "require_ks_good": False}
     inp = assemble_inputs(args.project, args.dose_column, identity_keys=tuple(args.identity_keys),
-                          norm_column="culture", **kw)
+                          norm_column=args.norm_column, **kw)
     group = _group(inp, args.group_column)
     by = _group(inp, args.by) if args.by else None
     val = None
@@ -137,8 +144,14 @@ def main(argv=None) -> int:
         val.to_csv(out / "validation_set.csv")
     runs = []
     for seed in args.seeds:
-        res = run_celltype(inp, CellTypeParams(seed=seed),
-                           candidate_cultures=group[group == args.candidate].index.tolist())
+        candidates = group[group == args.candidate].index.tolist()
+        if args.method == "published":
+            from deephys.celltype.published import published_2026, run_published
+
+            res = run_published(inp, published_2026().model_copy(update={"seed": seed}),
+                                candidate_cultures=candidates)
+        else:
+            res = run_celltype(inp, CellTypeParams(seed=seed), candidate_cultures=candidates)
         u = res.units.copy()
         u["group"] = u["culture"].map(group)
         if by is not None:
@@ -148,7 +161,8 @@ def main(argv=None) -> int:
         per_culture = inh.groupby(u["culture"]).mean()
         r = {"seed": seed, "units": int(len(u)), "cultures": int(u["culture"].nunique()),
              "fraction": float(inh.mean()),
-             "fraction_composition": float((u["label_composition"] == 2).mean()),
+             "fraction_composition": (float((u["label_composition"] == 2).mean())
+                                      if "label_composition" in u else np.nan),
              "culture_min": float(per_culture.min()), "culture_max": float(per_culture.max()),
              "seeds_inhibitory": int((u["seed"] == "inhibitory_seed").sum()),
              "seeds_excitatory": int((u["seed"] == "excitatory_seed").sum()),
