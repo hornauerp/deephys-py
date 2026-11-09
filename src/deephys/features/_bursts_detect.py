@@ -514,7 +514,7 @@ class DetectOptions:
     tonic_min_rate: float | str = "median"
     firing_rates: np.ndarray | None = None
     cv_isi: np.ndarray | None = None
-    n_surrogates: int = 20
+    n_surrogates: int = 50
     n_values: np.ndarray | None = None
     log_bin: float = 0.02
     min_z: float = 3.0

@@ -37,7 +37,7 @@ class BurstParams(FamilyParams):
     outlier_threshold: float = 5.0
     seed: int | None = None  # None: ctx.seed
     # detector options (defaults as MATLAB detectNetworkBursts)
-    n_surrogates: int = 20
+    n_surrogates: int = 50
     min_z: float = 3.0
     min_effect: float = 0.05
     min_burst_units: int | None = None
@@ -254,7 +254,7 @@ def _activity_columns(ctx: FeatureContext):
     return out
 
 
-@register("bursts", "2", BurstParams, level=["unit", "network"], depends_on=["activity"])
+@register("bursts", "3", BurstParams, level=["unit", "network"], depends_on=["activity"])
 def bursts(ctx: FeatureContext, p: BurstParams) -> FamilyResult:
     """Network bursts (ISI_N with jointly chosen N and threshold) and burst features."""
     times, units = ctx.sorted_spikes()

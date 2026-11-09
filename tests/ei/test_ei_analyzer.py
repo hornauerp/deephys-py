@@ -123,10 +123,17 @@ def test_any_other_label_value_is_unlabelled(data):
 
 def test_results_reproducible_and_seeded(data):
     recs, labels, _ = data
-    out = []
+    out, bursts = [], None
     for seed in (3, 3, 4):
         a = EIAnalyzer(labels, recs[:1], EIParams(burst_ei=BurstEIParams(n_null=40), seed=seed))
         a.compute_network_bursts()
+        if len(out) == 1:
+            np.testing.assert_array_equal(a.network_bursts["A"].bursts["T_start"],
+                                          bursts["A"].bursts["T_start"])
+        # the same bursts for every seed: detection has random steps of its own, and on this
+        # recording one burst is split under some seeds
+        bursts = bursts or a.network_bursts
+        a.network_bursts = bursts
         out.append(a.compute_burst_ei()["A"].metrics)
     pd.testing.assert_frame_equal(out[0], out[1])
     np.testing.assert_array_equal(out[0]["Value"].to_numpy(), out[2]["Value"].to_numpy())

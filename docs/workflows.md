@@ -17,6 +17,18 @@ Stages: prepare, sort (Kilosort 4), curate (Bombcell), analyze, split, features.
 skip stages whose inputs and parameters are unchanged; `--from <stage>` forces a rerun.
 `runner.mode: slurm` submits job arrays instead (see `cluster.md`).
 
+Feature families take their parameters from `features.params.<family>` (defaults: the
+family's parameter class, e.g. `BurstParams` in `deephys.features.bursts`). For example,
+burst detection with fewer surrogates, about twice as fast and enough when bursts are clear
+(decision 18):
+
+```yaml
+features:
+  params:
+    bursts:
+      n_surrogates: 20
+```
+
 ## 2. Feature exploration (tutorial 2)
 
 ```python
