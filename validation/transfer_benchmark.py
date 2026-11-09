@@ -5,12 +5,12 @@
         (--acgs <csv> --acg-bin <s> --acg-lag <s> | --spikes <csv>)
         [--units <csv> [--group <col>]
          [--label-column <col> --inhibitory <v> ... --excitatory <v> ...]]
-        [--setting default|transfer] [--cutoff auto|<p>] [--seeds 42 1]
+        [--setting default|transfer] [--cutoff auto|<p>] [--method knn|propagation] [--seeds 42 1]
 
 Trains the default cell-type path (``run_celltype``) on the project, puts the external units
-into the same feature space (``transform_external``), joins both in one kNN graph and
-propagates the training seeds to the external units (``classify_external``), as MATLAB
-DeePhys's ``classifyExternalUnits`` does.
+into the same feature space (``transform_external``) and labels them with
+``classify_external_units``: by default from their nearest training units (``knn``), or by
+propagating the training seeds over one kNN graph of both (``propagation``).
 
 External data (CSV, one row per unit; a header row is skipped):
 
@@ -48,9 +48,8 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, roc_auc_s
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import markdown_table, provenance  # noqa: E402
 
-from deephys.celltype.external import classify_external  # noqa: E402
+from deephys.celltype.external import classify_external_units  # noqa: E402
 from deephys.celltype.features import FeatureParams, transform_external  # noqa: E402
-from deephys.celltype.graph import knn_graph  # noqa: E402
 from deephys.celltype.pipeline import CellTypeParams, assemble_inputs, run_celltype  # noqa: E402
 from deephys.features.acg import compute_acg  # noqa: E402
 
@@ -98,30 +97,21 @@ def load_external(args, acg_bin: float, acg_lag: float) -> dict:
             "truth": truth, "units": units}
 
 
-def run_one(inp, ext, setting: dict, candidates: list[str], seed: int, cutoff) -> dict:
+def run_one(inp, ext, setting: dict, candidates: list[str], seed: int, cutoff, method: str) -> dict:
     res = run_celltype(inp, CellTypeParams(seed=seed, features=setting["features"]),
                        candidate_cultures=candidates)
     feats = res.features
-    X_train = feats.X
-    keep = np.isfinite(X_train).all(axis=1)
-    role = res.units["seed"].to_numpy()
-    y = np.where(role == "inhibitory_seed", 2.0, np.where(role == "excitatory_seed", 1.0, np.nan))
+    keep = np.isfinite(feats.X).all(axis=1)
     n_ext = ext["waveforms"].shape[0]
     X_ext = transform_external(feats, ext["waveforms"], np.full(n_ext, ext["sr"]), ext["acgs"],
                                ext["acg_bin"], ext["acg_lag"], groups=ext["groups"],
                                per_group=setting["per_group"])
-    ok = np.isfinite(X_ext).all(axis=1)
-    k = res.params.n_neighbors
-    out = classify_external(X_train[keep], y[keep], X_ext[ok], lambda X: knn_graph(X, k),
-                            cutoff=cutoff)
-    labels = np.full(n_ext, np.nan)
-    p_inh = np.full(n_ext, np.nan)
-    labels[ok] = out["labels"]
-    prob = out["probability"][:, 1].copy()
-    prob[np.isnan(out["labels"])] = np.nan
-    p_inh[ok] = prob
+    out = classify_external_units(res, X_ext, method=method, cutoff=cutoff)
+    labels = out["labels"]
+    p_inh = out["probability"][:, 1].copy()
+    p_inh[np.isnan(labels)] = np.nan
     reached = np.isfinite(labels)
-    r = {"seed": seed, "training_units": int(keep.sum()),
+    r = {"seed": seed, "method": method, "training_units": int(keep.sum()),
          "training_fraction": float((res.units["label"] == 2).mean()),
          "external_units": n_ext, "external_classified": int(reached.sum()),
          "external_fraction": float(np.mean(labels[reached] == 2)) if reached.any() else np.nan,
@@ -160,6 +150,7 @@ def main(argv=None) -> int:
     ap.add_argument("--excitatory", nargs="+", default=[])
     ap.add_argument("--setting", choices=sorted(SETTINGS), default="default")
     ap.add_argument("--cutoff", default="auto")
+    ap.add_argument("--method", choices=["knn", "propagation"], default="knn")
     ap.add_argument("--seeds", nargs="+", type=int, default=[42])
     ap.add_argument("--acg-smoothing", default=None,
                     help='ACG smoothing width in ms, or "auto" (default: that of the setting)')
@@ -186,7 +177,7 @@ def main(argv=None) -> int:
     ext["sr"] = args.sampling_rate
     runs = []
     for seed in args.seeds:
-        r = run_one(inp, ext, setting, candidates, seed, cutoff)
+        r = run_one(inp, ext, setting, candidates, seed, cutoff, args.method)
         u = ext["units"].copy()
         u["label"], u["p_inhibitory"], u["truth"] = r["labels"], r["p_inhibitory"], ext["truth"]
         u.to_csv(out / f"external_{seed}.csv", index=False)

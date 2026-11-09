@@ -116,9 +116,19 @@ eia.compute_activity(); eia.compute_correlations()
 
 ## 6. Transfer to external data (tutorial 6)
 
-`deephys.celltype.features.transform_external` puts external waveforms and ACGs in the
-training feature space; `deephys.celltype.external.classify_external` labels them through the
-joint graph, with `infer_external_cutoff` for a label-free threshold.
+```python
+from deephys.celltype.external import classify_external_units
+from deephys.celltype.features import transform_external
+
+X_ext = transform_external(result.features, waveforms, sampling_rates, acgs, acg_bin, acg_lag,
+                           groups=recording_ids)        # training feature space
+out = classify_external_units(result, X_ext)            # labels, probability, confidence
+out = classify_external_units(result, X_ext, cutoff="auto")      # label-free threshold
+out = classify_external_units(result, X_ext, method="propagation")  # the earlier default
+```
+
+By default each external unit takes the P(inhibitory) of its nearest training units
+(decision 24); `"propagation"` propagates the training seeds over one graph of both.
 
 ## Figures
 

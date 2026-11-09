@@ -1,8 +1,11 @@
 """Transfer of cell-type labels to external units, cut-off inference and label evaluation.
 
-Ports classifyExternalUnits (label propagation over the joint graph of training and external
-units), private/inferExternalCutoff and CellTypeClassifier.evaluateLabels. The joint graph is an
-input (or built by a caller-supplied ``graph_fn``), so no feature code is needed here.
+Ports classifyExternalUnits, private/inferExternalCutoff and CellTypeClassifier.evaluateLabels.
+The default transfer is inductive: each external unit takes the P(inhibitory) of its nearest
+training units (:func:`classify_external_knn`). Label propagation over the joint graph of
+training and external units (:func:`classify_external_graph`) stays available; external units
+from another preparation often form their own cluster in that graph, reach the training units
+through a few of them, and all get about the same probability (decisions.md 24).
 Labels: 1 = excitatory, 2 = inhibitory, NaN = unreached / unclassified.
 """
 
@@ -14,6 +17,8 @@ import numpy as np
 import scipy.sparse as sp
 
 from deephys.pipeline.rng import make_rng
+
+from .graph import exact_knn
 
 
 def propagate_labels(G, seed_idx, seed_y, *, max_iter: int = 1000, tol: float = 1e-6):
@@ -68,24 +73,33 @@ def classify_external_graph(
     P(inhibitory)). Returns dict: labels (n_ext), confidence (n_ext), probability (n_ext, 2),
     cutoff, cutoff_info, n_unreached.
     """
+    _check_cutoff(cutoff)
+    F, unreached, converged, _ = propagate_labels(G, train_ids, y_train, max_iter=max_iter, tol=tol)
+    Fe, ue = F[n_train:], unreached[n_train:]
+    return {**_threshold(Fe, ue, cutoff, min_dbic), "converged": converged}
+
+
+def _check_cutoff(cutoff) -> None:
     auto = isinstance(cutoff, str)
     if auto and cutoff.lower() != "auto":
         raise ValueError('cutoff must be a number in (0, 1) or "auto"')
     if not auto and not 0 < cutoff < 1:
         raise ValueError('cutoff must be a number in (0, 1) or "auto"')
-    F, unreached, converged, _ = propagate_labels(G, train_ids, y_train, max_iter=max_iter, tol=tol)
-    Fe, ue = F[n_train:], unreached[n_train:]
+
+
+def _threshold(Fe, unreached, cutoff, min_dbic) -> dict:
+    """Labels and confidence from [P(exc) P(inh)] per external unit at a fixed or inferred cut-off."""
     p_inh = Fe[:, 1].copy()
-    p_inh[ue] = np.nan
+    p_inh[unreached] = np.nan
     info = {"method": "fixed", "dBIC": np.nan, "inhibitory_share": np.nan, "bimodal": False}
-    if auto:
+    if isinstance(cutoff, str):
         cutoff, info = infer_external_cutoff(p_inh, min_dbic)
     labels = np.where(Fe[:, 1] > cutoff, 2.0, 1.0)
     conf = np.where(Fe[:, 1] > cutoff, Fe[:, 1], Fe[:, 0])
-    labels[ue] = np.nan
-    conf[ue] = np.nan
+    labels[unreached] = np.nan
+    conf[unreached] = np.nan
     return {"labels": labels, "confidence": conf, "probability": Fe, "cutoff": float(cutoff),
-            "cutoff_info": info, "n_unreached": int(ue.sum()), "converged": converged}
+            "cutoff_info": info, "n_unreached": int(unreached.sum())}
 
 
 def classify_external(
@@ -103,6 +117,79 @@ def classify_external(
     G = graph_fn(np.vstack([X_train, np.asarray(X_external, float)]))
     seeds = np.flatnonzero(~np.isnan(y))
     return classify_external_graph(G, X_train.shape[0], seeds, y[seeds], **kwargs)
+
+
+def classify_external_knn(
+    X_train, p_train, X_external, *, k: int = 50, cutoff: float | str = 0.5, min_dbic: float = 10,
+) -> dict:
+    """Label external units from their ``k`` nearest training units (the default transfer).
+
+    ``X_train`` (n_train, F) with ``p_train``, the training units' own P(inhibitory) (NaN =
+    unclassified, left out), and ``X_external`` (n_ext, F), normalised alike. Each external
+    unit gets the mean P(inhibitory) of its ``k`` nearest classified training units, weighted
+    by 1 / distance. Unlike propagation over the joint graph, external units pass no
+    probability to each other, so external units that reach the training data only through a
+    few of them are not pulled to one value. ``cutoff`` and the result as
+    :func:`classify_external_graph` (``converged`` is always True).
+    """
+    _check_cutoff(cutoff)
+    X_train = np.asarray(X_train, float)
+    p_train = np.asarray(p_train, float).ravel()
+    X_external = np.asarray(X_external, float)
+    n_ext = X_external.shape[0]
+    have = np.isfinite(p_train)
+    if not have.any() or n_ext == 0:
+        none = np.ones(n_ext, dtype=bool)
+        return {**_threshold(np.full((n_ext, 2), np.nan), none,
+                             0.5 if isinstance(cutoff, str) else cutoff, min_dbic), "converged": True}
+    idx, d = exact_knn(X_train[have], X_external, int(k))
+    w = 1.0 / np.maximum(d, 1e-9)
+    p = (w * p_train[have][idx]).sum(axis=1) / w.sum(axis=1)
+    Fe = np.column_stack([1.0 - p, p])
+    return {**_threshold(Fe, np.zeros(n_ext, dtype=bool), cutoff, min_dbic), "converged": True}
+
+
+def classify_external_units(result, X_external, *, method: str = "knn", k: int | None = None,
+                            cutoff: float | str = 0.5, min_dbic: float = 10) -> dict:
+    """Label external units with a cell-type result (MATLAB ``classifyExternalUnits``).
+
+    ``result``: the :class:`~deephys.celltype.pipeline.CellTypeResult` of the training data;
+    ``X_external``: the external units in its feature space
+    (:func:`~deephys.celltype.features.transform_external`). ``method``: ``"knn"`` (default,
+    :func:`classify_external_knn`) or ``"propagation"`` (the seeds propagated over the joint
+    kNN graph, :func:`classify_external`). ``k``: neighbours, default the pipeline's
+    ``n_neighbors``. External rows with non-finite features stay unclassified (NaN). Returns
+    the dict of the chosen method with its per-unit entries in the rows of ``X_external``,
+    plus ``method`` and ``k``.
+    """
+    from .graph import knn_graph
+
+    if method not in ("knn", "propagation"):
+        raise ValueError('method must be "knn" or "propagation"')
+    k = int(result.params.n_neighbors if k is None else k)
+    X = np.asarray(result.features.X, float)
+    keep = np.isfinite(X).all(axis=1)
+    Xe = np.asarray(X_external, float)
+    ok = np.isfinite(Xe).all(axis=1)
+    if method == "knn":
+        p_train = result.units["p_inhibitory"].to_numpy(float)[keep]
+        out = classify_external_knn(X[keep], p_train, Xe[ok], k=k, cutoff=cutoff, min_dbic=min_dbic)
+    else:
+        role = result.units["seed"].to_numpy()
+        y = np.where(role == "inhibitory_seed", 2.0, np.where(role == "excitatory_seed", 1.0, np.nan))
+        out = classify_external(X[keep], y[keep], Xe[ok], lambda Z: knn_graph(Z, k), cutoff=cutoff,
+                                min_dbic=min_dbic)
+    n = Xe.shape[0]
+    for key in ("labels", "confidence"):
+        full = np.full(n, np.nan)
+        full[ok] = out[key]
+        out[key] = full
+    prob = np.full((n, 2), np.nan)
+    prob[ok] = out["probability"]
+    out["probability"] = prob
+    out["n_unreached"] = int(out["n_unreached"] + (~ok).sum())
+    out["method"], out["k"] = method, k
+    return out
 
 
 def _gmm1(x, reg):
