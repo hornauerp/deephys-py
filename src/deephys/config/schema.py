@@ -182,8 +182,8 @@ class RunConfig(_Strict):
 # Presets are partial configurations applied before the user's file.
 PRESETS: dict[str, dict[str, Any]] = {
     "default": {},
-    # Unit selection as in the 2026 cell-type paper: good in both Kilosort and Bombcell.
-    "published_2026": {"curation": {"accepted_types": [1], "require_ks_good": True}},
+    # Strict unit selection: Bombcell GOOD (no MUA) and Kilosort good.
+    "strict_curation": {"curation": {"accepted_types": [1], "require_ks_good": True}},
 }
 
 

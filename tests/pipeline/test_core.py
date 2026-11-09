@@ -99,9 +99,9 @@ def test_path_mapping_picks_most_specific_root():
 def test_config_defaults_and_preset():
     c = resolve_config()
     assert c.curation.accepted_types == (1, 2) and not c.curation.require_ks_good
-    p = resolve_config(preset="published_2026")
+    p = resolve_config(preset="strict_curation")
     assert p.curation.accepted_types == (1,) and p.curation.require_ks_good
-    assert p.preset == "published_2026"
+    assert p.preset == "strict_curation"
 
 
 def test_config_rejects_unknown_keys_and_bad_values(tmp_path):
@@ -188,7 +188,7 @@ def test_file_identity(tmp_path):
 def test_cli_config(capsys):
     from deephys.cli import main
 
-    assert main(["config", "--preset", "published_2026"]) == 0
+    assert main(["config", "--preset", "strict_curation"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["curation"]["require_ks_good"] is True
     assert not math.isnan(out["analyze"]["highpass_hz"])

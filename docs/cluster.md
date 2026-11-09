@@ -4,6 +4,9 @@
 Each stage (`prepare`, `sort`, `curate`, `analyze`, `split`, `features`) becomes one array
 with one task per well. Sorting runs on a GPU partition, the other stages on CPU nodes.
 
+**Status: untested on a real cluster.** The runner is covered by tests with a mocked
+submitter only; report problems from a first real run.
+
 ## Requirements
 
 - `submitit` in the environment that runs `deephys` on the login node and in the tasks

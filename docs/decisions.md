@@ -5,7 +5,7 @@ bumps the affected stage or feature version.
 
 | # | Topic | Decision | Status |
 |---|---|---|---|
-| 1 | Raw data for from-raw validation | Restore one archived recording date and re-sort 3–4 wells | waiting for restore |
+| 1 | Raw data for from-raw validation | No restore of archived recordings. The from-raw chain is validated end to end on local recordings, and feature parity on their Kilosort 4 sortings; a comparison with the old Kilosort 2.5 sortings would only be descriptive (other sorter, other electrode set). The MaxWell metadata keys of older files stay unverified | discarded |
 | 2 | From-raw reproduction of combined network + axon-scan sortings | Network-only sorting first; combined sorting on common electrodes later | default |
 | 3 | Waveform source | Kilosort templates (unwhitened, µV) until analyzer templates are validated against them | default |
 | 4 | Raw data for Bombcell | Bombcell (classic API, which matches the MATLAB output) reads raw waveforms only from an int16 binary, so the sorter's binary is kept until curation and deleted after it; if it is gone (e.g. curation reruns), a temporary copy is written | accepted |
@@ -23,6 +23,9 @@ bumps the affected stage or feature version.
 | 16 | Bombcell sample-count parameters | Bombcell's Kilosort 4 defaults are sample counts for 61-sample templates. The baseline window and raw-waveform width follow the sorter's template length and trough position, and the non-somatic width thresholds are scaled by template length with Bombcell's own rule (at least 2 and 3 samples); a parameter file still overrides them | default |
 | 17 | Waveform `Rise` / `Decay` | 10-90 % slopes after the trough with levels at fixed fractions of the segment's end values (trough to repolarisation peak; that peak to the following minimum), crossing times interpolated linearly. MATLAB's `slewrate`, used before (MATLAB DeePhys feature version 5), sets its levels from a histogram of the samples, so round-off of order 1e-15 in the spline interpolation could change the value of a few units by tens of percent. MATLAB DeePhys feature version 6 uses the same definition | accepted |
 | 18 | Surrogates in burst detection | 50 per test (`bursts.n_surrogates`, was 20; bursts family version 3, MATLAB DeePhys feature version 7). They set the null of each unit's coupling and Gini z-scores and of the gain per ISI_N window size. With 20, a recording with a unit or threshold near its cut-off gave burst features that depended on the draws (StdFR up to 18 % between seeds, BurstFractionSpikes up to 0.08 for single units); with 50 the largest spread was 6 % and no unit moved by more than 0.05, at about twice the detection time. 100 or 200 did not reduce it further. 20 stays available for recordings with clear bursts | accepted |
+| 19 | Cell-type label output | Graph labels (propagation from the seeds) are the `label` column; the per-culture composition labels are extra columns (`label_composition`, `p_inhibitory_composition`) | accepted |
+| 20 | `spikeRhythmicity` (MATLAB, used only by the hiPSC ACG analysis) | Not ported. On real units it calls 82–90 % of trains rhythmic, shuffled trains as often, so it detects single-unit regularity, which the activity (`LocalVariation`, `RevisedLocalVariation`, `CV2InterSpikeInterval`) and `unit_regularity` families already measure | accepted |
+| 21 | Curation preset | `strict_curation` (Bombcell GOOD and Kilosort good; was `published_2026`, renamed with the removal of the published method) | accepted |
 
 ## Conventions
 
