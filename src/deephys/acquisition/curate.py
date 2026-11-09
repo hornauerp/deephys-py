@@ -6,8 +6,10 @@ is read-only. Raw-waveform metrics need an int16 binary; it is either the sorter
 given file, or the recording written to a temporary file that is deleted afterwards.
 
 Bombcell is run with its default parameters unless ``params_file`` is given (a JSON object of
-Bombcell parameter names and values). The thresholds of the published analysis are to be
-supplied that way.
+Bombcell parameter names and values). ``minNumSpikes`` may be given as ``{"per_second": r}``:
+r times the duration of the sorting. ``MEA_PARAMS`` holds the thresholds of Table S1 of the
+2026 cell-type paper (MaxWell cultures, Kilosort 2.5 at 10 kHz) without the parameters that
+depend on the template length or come from the data (sampling rate, gain, sync channels).
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ _INPUT = "ks_input"
 _RAW = "raw"
 BINARY_NAME = "recording.dat"
 _TYPE_FILE = "cluster_bc_unitType.tsv"
+MEA_PARAMS = Path(__file__).with_name("bombcell_mea.json")
 
 
 def bombcell_type_code(types: Any) -> np.ndarray:
@@ -173,10 +176,23 @@ def _load_overrides(params_file: Path | None) -> dict[str, Any]:
     overrides = json.loads(Path(params_file).read_text())
     if not isinstance(overrides, dict):
         raise ValueError("The Bombcell parameter file must contain a JSON object")
+    min_spikes = overrides.get("minNumSpikes")
+    if isinstance(min_spikes, dict) and set(min_spikes) != {"per_second"}:
+        raise ValueError('minNumSpikes must be a number or {"per_second": rate}')
     return {
         k: (np.asarray(v) if isinstance(v, list) and v and all(isinstance(x, (int, float)) for x in v) else v)
         for k, v in overrides.items()
     }
+
+
+def _sorting_duration(sorter_folder: Path, recording, fs: float | None) -> float:
+    """Duration of the sorting in seconds: the recording's, else up to the last spike."""
+    if recording is not None:
+        return float(recording.get_total_duration())
+    if fs is None:
+        raise ValueError("minNumSpikes per second needs the sampling rate")
+    spike_times = np.load(sorter_folder / "spike_times.npy", mmap_mode="r")
+    return (float(spike_times.max()) + 1) / fs if spike_times.size else 0.0
 
 
 def _uniform_gain(recording) -> float:
@@ -313,6 +329,10 @@ def run_curation(
     unknown = sorted(set(overrides) - set(param))
     if unknown:
         raise ValueError(f"Unknown Bombcell parameters in the parameter file: {unknown}")
+    if isinstance(overrides.get("minNumSpikes"), dict):
+        rate = float(overrides["minNumSpikes"]["per_second"])
+        overrides = {**overrides,
+                     "minNumSpikes": rate * _sorting_duration(sorter_folder, recording, fs)}
     param.update(overrides)
 
     buffer = io.StringIO()

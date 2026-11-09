@@ -102,6 +102,8 @@ def test_config_defaults_and_preset():
     p = resolve_config(preset="strict_curation")
     assert p.curation.accepted_types == (1,) and p.curation.require_ks_good
     assert p.preset == "strict_curation"
+    m = resolve_config(preset="mea_bombcell")
+    assert m.curation.bombcell_params.is_file() and m.curation.accepted_types == (1, 2)
 
 
 def test_config_rejects_unknown_keys_and_bad_values(tmp_path):

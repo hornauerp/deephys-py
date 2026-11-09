@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 import synthetic_sorting as syn
-from deephys.acquisition.curate import bombcell_type_code, load_unit_types, run_curation
+from deephys.acquisition.curate import MEA_PARAMS, bombcell_type_code, load_unit_types, run_curation
 
 CODES = {0: 0, 1: 1, 2: 1, 3: 0, 4: 2}  # unit -> Bombcell type written by the fake
 
@@ -36,7 +36,7 @@ def fake_bombcell(monkeypatch):
                 "verbose": True, "savePlots": True, "plotDetails": True, "saveAsTSV": False,
                 "unit_type_for_phy": False, "extractRaw": True, "nChannels": 385,
                 "nSyncChannels": 1, "ephys_sample_rate": 30000, "computeDistanceMetrics": False,
-                "x": np.nan}
+                "minNumSpikes": 300, "x": np.nan}
 
     def run_bombcell(ks_dir, save_path, param, save_figures=False):
         calls["run"] = dict(ks_dir=Path(ks_dir), save_path=Path(save_path), param=dict(param))
@@ -162,6 +162,31 @@ def test_params_file(tmp_path, ks_folder, fake_bombcell):
     path.write_text(json.dumps({"notAParam": 1}))
     with pytest.raises(ValueError, match="notAParam"):
         run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none", params_file=path)
+
+
+def test_min_spikes_per_second(tmp_path, ks_folder, fake_bombcell):
+    ks, recording = ks_folder
+    path = tmp_path / "bc.json"
+    path.write_text(json.dumps({"minNumSpikes": {"per_second": 0.05}}))
+    run_curation(ks, tmp_path / "w" / "c", recording=recording, raw_metrics="none", params_file=path)
+    expected = 0.05 * recording.get_total_duration()
+    assert fake_bombcell["run"]["param"]["minNumSpikes"] == pytest.approx(expected)
+    # without a recording: up to the last spike at the sorter's sampling rate
+    run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none", params_file=path)
+    last = (np.load(ks / "spike_times.npy").max() + 1) / recording.get_sampling_frequency()
+    assert fake_bombcell["run"]["param"]["minNumSpikes"] == pytest.approx(0.05 * last)
+    path.write_text(json.dumps({"minNumSpikes": {"per_minute": 3}}))
+    with pytest.raises(ValueError, match="per_second"):
+        run_curation(ks, tmp_path / "w" / "c3", raw_metrics="none", params_file=path)
+
+
+def test_mea_params_are_bombcell_parameters(tmp_path):
+    bc = pytest.importorskip("bombcell")
+    params = json.loads(MEA_PARAMS.read_text())
+    known = bc.get_default_parameters(str(tmp_path), kilosort_version=4)
+    assert not sorted(set(params) - set(known))
+    # Hill's estimate is undefined at tauR == tauC (Bombcell fails on it)
+    assert min(params["tauR_values"]) > params["tauC"]
 
 
 def test_invalid_arguments_and_inputs(tmp_path, ks_folder, fake_bombcell):

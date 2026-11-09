@@ -30,7 +30,7 @@ class SortingConfig(_Strict):
 
 
 class CurationConfig(_Strict):
-    bombcell_params: Path | None = None  # None: defaults from the published Table S1
+    bombcell_params: Path | None = None  # JSON of Bombcell parameters; None: Bombcell's defaults
     accepted_types: tuple[int, ...] = (1, 2)  # 0 noise, 1 good, 2 MUA, 3/4 non-somatic
     require_ks_good: bool = False
     # Bombcell reads raw waveforms from an int16 binary only. "binary": keep the sorter's
@@ -184,6 +184,9 @@ PRESETS: dict[str, dict[str, Any]] = {
     "default": {},
     # Strict unit selection: Bombcell GOOD (no MUA) and Kilosort good.
     "strict_curation": {"curation": {"accepted_types": [1], "require_ks_good": True}},
+    # Bombcell thresholds of the 2026 cell-type paper (Table S1) for MEA cultures.
+    "mea_bombcell": {"curation": {"bombcell_params": str(
+        Path(__file__).parents[1] / "acquisition" / "bombcell_mea.json")}},
 }
 
 

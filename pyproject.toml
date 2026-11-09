@@ -51,6 +51,9 @@ where = ["src"]
 include = ["deephys*"]
 namespaces = false
 
+[tool.setuptools.package-data]
+deephys = ["acquisition/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
