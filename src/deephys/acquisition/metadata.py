@@ -16,7 +16,7 @@ import csv
 import fnmatch
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -418,6 +418,26 @@ class MetadataTable:
         for level in sorted(by_level):
             merged.update(_merge_level(by_level[level]))
         return _build(merged)
+
+    def warn_unmatched(self, recordings: Iterable[tuple[str | Path, str, str | None]]) -> None:
+        """Log recordings that no row matches and rows that match no recording.
+
+        ``recordings``: ``(raw_path, stream_id, chip_id)`` of every planned recording. Both
+        cases usually mean a mistyped key; a row with ``chip_id`` cannot match recordings
+        without a chip ID (imported sortings, some raw files), which ``file`` rows can.
+        """
+        keys = [(str(r), normalize_stream_id(s), None if c is None else str(c).strip())
+                for r, s, c in recordings]
+        hits = [[row.matches(*k) for k in keys] for row in self.rows]
+        unmatched_rows = [row.source for row, h in zip(self.rows, hits) if not any(h)]
+        missing = [k[0] for i, k in enumerate(keys) if not any(h[i] for h in hits)]
+        if unmatched_rows:
+            logger.warning("%d metadata row(s) match no recording (first: %s); rows keyed by "
+                           "chip_id need a chip ID in the data, rows keyed by file do not",
+                           len(unmatched_rows), "; ".join(unmatched_rows[:3]))
+        if missing:
+            logger.warning("%d of %d recording(s) have no metadata row (first: %s)", len(missing),
+                           len(keys), "; ".join(missing[:3]))
 
 
 def _merge_level(rows: list[MetadataRow]) -> dict[str, Any]:

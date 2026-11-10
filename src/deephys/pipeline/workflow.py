@@ -78,12 +78,14 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
 
         table = MetadataTable.read(metadata_path)
     groups: dict[tuple[Any, ...], list[tuple[Any, ...]]] = {}
+    seen: list[tuple[str, str, str | None]] = []
     for pos, exp in enumerate(group_sessions(files, config.acquisition.session_level)):
         for i, raw in enumerate(exp.files):
             well = raw.well(exp.stream_id)
             rec_name = well.rec_names[0]
             h5 = read_h5_metadata(raw.path, exp.stream_id, rec_name)
             meta = table.lookup(raw.path, exp.stream_id, h5.get("chip_id")) if table else None
+            seen.append((str(raw.path), exp.stream_id, h5.get("chip_id")))
             if meta is not None and meta.experiment:
                 key = ("override", meta.experiment, exp.stream_id)
                 session, chip = meta.experiment, exp.chip_id
@@ -93,6 +95,8 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
             order = (meta.order if meta is not None and meta.order is not None else 10**9, pos, i)
             groups.setdefault(key, []).append((order, session, chip, raw, rec_name, h5, meta))
 
+    if table:
+        table.warn_unmatched(seen)
     plans = []
     for key, members in groups.items():
         members.sort(key=lambda m: m[0])
@@ -289,9 +293,11 @@ def existing_well_id(folder: Path) -> str:
 
 
 def _stream_from_path(folder: Path) -> str:
+    """The ``wellNNN`` of the nearest path component that is or ends in one, else well000."""
     for part in reversed(folder.parts):
-        if re.fullmatch(r"well\d+", part, flags=re.IGNORECASE):
-            return part.lower()
+        m = re.search(r"(?:^|[_\-. ])(well\d+)$", part, flags=re.IGNORECASE)
+        if m:
+            return m.group(1).lower()
     return "well000"
 
 
@@ -313,9 +319,11 @@ def plan_existing(path: str | Path, config: RunConfig,
 
         table = MetadataTable.read(metadata_path)
     plans = []
+    seen: list[tuple[str, str, None]] = []
     for folder in find_sorter_folders(path):
         stream = _stream_from_path(folder)
         meta = table.lookup(folder, stream) if table else None
+        seen.append((str(folder), stream, None))
         segments_s = None
         if meta is not None and meta.extra.get("segments"):
             segments_s = [tuple(w) for w in _parse_analysis_windows(meta.extra["segments"])]
@@ -328,6 +336,7 @@ def plan_existing(path: str | Path, config: RunConfig,
         if segments_s is None and splits:
             for i, sp in enumerate(splits):
                 m = table.lookup(sp, stream) if table else None
+                seen.append((str(sp), stream, None))
                 entry = {**base, "folder": sp.name}
                 if m is not None:
                     entry.update(json.loads(m.model_dump_json(exclude_none=True)))
@@ -345,6 +354,8 @@ def plan_existing(path: str | Path, config: RunConfig,
                               inputs=[{"sorter_folder": str(folder), "identity": identity}],
                               analysis_windows=windows, metadata=seg_meta, workflow="existing",
                               segments_s=segments_s))
+    if table:
+        table.warn_unmatched(seen)
     ids = [p.well_id for p in plans]
     if len(set(ids)) != len(ids):
         raise ValueError(f"Well IDs are not unique: {sorted(i for i in ids if ids.count(i) > 1)}")

@@ -48,7 +48,7 @@ def _flatten_meta(entry: dict[str, Any]) -> dict[str, Any]:
         elif not isinstance(v, list):
             out[k] = v
     for k, v in (entry.get("extra") or {}).items():
-        if not isinstance(v, (dict, list)) and k not in out:
+        if not isinstance(v, (dict, list)) and k not in out and k not in _META_EXCLUDE:
             out[k] = v
     return out
 

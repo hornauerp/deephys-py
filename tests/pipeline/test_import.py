@@ -273,3 +273,13 @@ def test_well_ids_include_the_date_folder_and_sources_are_not_replaced(tmp_path)
     m.assign_inputs([{"sorter_folder": str(a), "identity": {"x": 1}}])  # same source: fine
     with pytest.raises(ValueError, match="refusing to replace"):
         m.assign_inputs([{"sorter_folder": str(b)}])
+
+
+def test_stream_from_path_reads_suffixed_well_folders(tmp_path):
+    from deephys.pipeline.workflow import _stream_from_path
+
+    assert _stream_from_path(tmp_path / "well003" / "sorter_output") == "well003"
+    assert _stream_from_path(tmp_path / "240101_T001_well020") == "well020"
+    assert _stream_from_path(tmp_path / "plate-Well005" / "ks") == "well005"
+    assert _stream_from_path(tmp_path / "farewell007x") == "well000"
+    assert _stream_from_path(tmp_path / "sorting") == "well000"

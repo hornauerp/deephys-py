@@ -354,3 +354,22 @@ def test_div_before_plating_or_bad_date_raises():
         div(meta, "2024-01-01")
     with pytest.raises(ValueError, match="ISO date"):
         div(meta, "19/01/2024")
+
+
+def test_unmatched_rows_and_recordings_are_logged(tmp_path, caplog):
+    path = _csv(tmp_path, (
+        "file,chip_id,well,condition\n"
+        "rec_A.raw.h5,,,ctrl\n"
+        ",chip_99,0,ko\n"  # a chip that is not in the data
+    ))
+    table = MetadataTable.read(path)
+    with caplog.at_level("WARNING", logger="deephys.acquisition.metadata"):
+        table.warn_unmatched([(RAW, "well000", None), ("E:/data/other.raw.h5", "well001", None)])
+    text = caplog.text
+    assert "1 metadata row(s) match no recording" in text and "row 3" in text
+    assert "1 of 2 recording(s) have no metadata row" in text and "other.raw.h5" in text
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="deephys.acquisition.metadata"):
+        MetadataTable.read(_csv(tmp_path, "file,condition\nrec_A.raw.h5,ctrl\n", "m2.csv")
+                           ).warn_unmatched([(RAW, "well000", None)])
+    assert caplog.text == ""

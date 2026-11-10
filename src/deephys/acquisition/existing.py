@@ -401,7 +401,7 @@ def existing_templates(info: SorterFolderInfo, unit_ids: np.ndarray, folder: Pat
     gain = gain_to_uv if gain_to_uv is not None else info.gain_to_uv
     if gain is None:
         raise ValueError(f"{info.path}: no gain_to_uV in spikeinterface_recording.json; "
-                         "set sorting.gain_to_uv in the configuration")
+                         "set existing.gain_to_uv in the configuration")
     t = kilosort_templates_uv(info.path, gain, info.kilosort_version, unit_ids=unit_ids,
                               unit_key=unit_key)
     folder.mkdir(parents=True, exist_ok=True)
