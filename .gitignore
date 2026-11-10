@@ -20,3 +20,5 @@ scratch/
 *.npy
 *.raw.h5
 !tests/golden/**
+site/
+.cache/

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deephys"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Raw HD-MEA recordings to unit and network features, cell types and phenotypes."
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -41,7 +41,7 @@ sorting = [
 slurm = ["submitit>=1.5"]
 plots = ["matplotlib>=3.8", "umap-learn>=0.5"]
 test = ["pytest>=8", "hypothesis>=6.100"]
-docs = ["mkdocs-material", "mkdocstrings[python]"]
+docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter", "nbclient", "ipykernel"]
 
 [project.scripts]
 deephys = "deephys.cli:main"

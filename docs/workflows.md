@@ -130,6 +130,12 @@ out = classify_external_units(result, X_ext, method="propagation")  # the earlie
 By default each external unit takes the P(inhibitory) of its nearest training units
 (decision 24); `"propagation"` propagates the training seeds over one graph of both.
 
+The external ACGs must reach at least the training ACG lag (0.1 s by default); shorter ACGs
+cannot be put on the feature grid. For external data with shorter ACGs or waveforms, or a
+class composition unlike the cultures' (e.g. units selected by cell type), train with a
+shorter `FeatureParams(acg_lag=...)` and waveform window and without per-culture z-scoring
+(`norm_column=None`), and pass `per_group=False`; tutorial 6 shows both settings.
+
 ## Figures
 
 `deephys.plotting` (extra `plots`) draws from the returned results; every function takes an

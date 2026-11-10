@@ -1,0 +1,53 @@
+site_name: deephys
+site_description: Raw HD-MEA recordings to unit and network features, cell types and phenotypes.
+repo_url: https://github.com/hornauerp/deephys-py
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy]
+plugins:
+  - search
+  - mkdocs-jupyter:
+      execute: false
+      include_source: true
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            members_order: source
+            filters: ["!^_"]
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets: {base_path: ["."], check_paths: true}
+nav:
+  - Home: index.md
+  - Workflows: workflows.md
+  - Tutorials:
+      - tutorials/index.md
+      - tutorials/01_raw_to_features.ipynb
+      - tutorials/02_import_sortings.ipynb
+      - tutorials/03_phenotyping.ipynb
+      - tutorials/04_cell_types.ipynb
+      - tutorials/05_ei_analysis.ipynb
+      - tutorials/06_transfer.ipynb
+  - Cluster: cluster.md
+  - Decisions: decisions.md
+  - API:
+      - Configuration: api/config.md
+      - Pipeline: api/pipeline.md
+      - Acquisition: api/acquisition.md
+      - Features: api/features.md
+      - Experiments and ML: api/ml.md
+      - Cell types: api/celltype.md
+      - E/I analysis: api/ei.md
+      - Plotting: api/plotting.md
+  - Changelog: changelog.md
+exclude_docs: |
+  tutorials/run_notebook.py

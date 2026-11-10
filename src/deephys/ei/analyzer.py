@@ -188,6 +188,8 @@ class EIAnalyzer:
     params
         :class:`EIParams`.
 
+    Notes
+    -----
     Run ``compute_network_bursts`` first; ``compute_burst_ei``, ``compute_unit_timing`` and
     ``compute_burst_rhythm`` build on it, ``summarize_burst_ei`` on those. ``compute_activity``
     and ``compute_correlations`` are independent of the bursts. ``run_burst_analysis`` runs

@@ -70,16 +70,20 @@ class Experiment:
         wanted = set(wells) if wells is not None else None
         unit_frames, rec_frames, meta_cols = [], [], set()
         groups: dict[str, dict[str, list[str]]] = {}
+        skipped, stale = [], []
         for manifest_path in sorted((root / "wells").glob("*/manifest.json")):
             folder = manifest_path.parent
             m = json.loads(manifest_path.read_text(encoding="utf-8"))
             well_id = m["well_id"]
             if wanted is not None and well_id not in wanted:
                 continue
-            feat = m.get("stages", {}).get("features", {})
+            stages = m.get("stages", {})
+            feat = stages.get("features", {})
             if feat.get("status") != "done" or not feat.get("outputs", {}).get("network_file"):
-                log.info("%s: no features, skipped", well_id)
+                skipped.append(well_id)
                 continue
+            if any(s.get("status") != "done" for name, s in stages.items() if name != "features"):
+                stale.append(well_id)  # an earlier stage failed after these features were made
             out = feat["outputs"]
             for fam, cols in (out.get("columns") or {}).items():
                 g = groups.setdefault(fam, {"unit": [], "network": []})
@@ -107,6 +111,13 @@ class Experiment:
                 f["recording_id"] = (f["well_id"] + "/s" + f["segment_index"].astype(int).astype(str).str.zfill(2)
                                      + "w" + f["window_index"].astype(int).astype(str).str.zfill(2))
                 target.append(f)
+        if skipped:
+            log.warning("%d well(s) without features are left out: %s", len(skipped),
+                        ", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else ""))
+        if stale:
+            log.warning("%d well(s) have features but a failed earlier stage, so the features may "
+                        "be stale (rerun them): %s", len(stale),
+                        ", ".join(stale[:5]) + (" ..." if len(stale) > 5 else ""))
         units = pd.concat(unit_frames, ignore_index=True) if unit_frames else pd.DataFrame()
         recs = pd.concat(rec_frames, ignore_index=True) if rec_frames else pd.DataFrame()
         meta_cols = sorted(meta_cols | {"session", "chip_id", "stream_id"})
