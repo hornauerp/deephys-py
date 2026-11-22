@@ -453,6 +453,9 @@ def run_curation(
         overrides = {**overrides,
                      "minNumSpikes": rate * _sorting_duration(sorter_folder, recording, fs)}
     param.update(overrides)
+    # Bombcell adds its intermediate results to param (e.g. the raw waveforms of every unit), so
+    # the parameters are recorded before it runs
+    effective = _json_safe(param)
 
     buffer = io.StringIO()
     spatial: dict[str, Any] = {}
@@ -491,7 +494,6 @@ def run_curation(
         if tsv.name != "cluster_KSLabel.tsv":
             shutil.move(str(tsv), str(work / tsv.name))
     shutil.rmtree(ks_input, ignore_errors=True)
-    effective = _json_safe(param)
     (work / "params.json").write_text(json.dumps(effective, indent=2))
 
     return {

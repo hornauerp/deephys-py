@@ -26,6 +26,10 @@ existing projects recompute only what changed (`docs/decisions.md`).
 ### Fixed
 - `removeDuplicateSpikes` in a Bombcell parameter file failed: the principal-component files
   Bombcell needs for it are now copied.
+- The curate stage recorded the Bombcell parameters after Bombcell had run, and Bombcell adds
+  its intermediate results to them (the raw waveforms of every unit), so manifests grew to
+  hundreds of MB and were rewritten at every stage. The parameters are now recorded before
+  the run. Existing manifests shrink when the curate stage next runs.
 
 ## 0.1.0 — 2026-11-10
 

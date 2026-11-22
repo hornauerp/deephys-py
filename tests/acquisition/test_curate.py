@@ -49,6 +49,7 @@ def fake_bombcell(monkeypatch):
             Path(ks_dir) / "cluster_bc_unitType.tsv", sep="\t", index=False)
         pd.DataFrame({"cluster_id": clusters, "snr": 1.0}).to_csv(
             Path(ks_dir) / "cluster_snr.tsv", sep="\t", index=False)
+        param["raw_waveforms_id_match"] = np.zeros((len(clusters), 8, 20))  # as Bombcell does
 
     mod.get_default_parameters = get_default_parameters
     mod.run_bombcell = run_bombcell
@@ -223,6 +224,17 @@ def test_real_kilosort4_and_bombcell(tmp_path, raw_metrics, request):
     assert set(table["unit_id"]) <= set(range(sorted_out["n_units"] + 100))
     assert table["unit_id"].is_unique
     assert not list(cur.rglob("recording.dat"))
+
+
+def test_recorded_params_exclude_bombcell_results(tmp_path, ks_folder, fake_bombcell):
+    """Bombcell adds its intermediate results to the parameter dict; the stage outputs and
+    params.json keep the parameters as passed in."""
+    ks, _ = ks_folder
+    out = run_curation(ks, tmp_path / "w" / "c", raw_metrics="none")
+    assert "raw_waveforms_id_match" not in out["params"]
+    assert out["params"]["minAmplitude"] == fake_bombcell["run"]["param"]["minAmplitude"]
+    saved = json.loads((tmp_path / "w" / "c" / "bombcell" / "params.json").read_text())
+    assert "raw_waveforms_id_match" not in saved
 
 
 def test_template_windows_follow_kilosort_geometry(tmp_path, ks_folder, fake_bombcell):
