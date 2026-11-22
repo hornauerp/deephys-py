@@ -227,17 +227,121 @@ def test_real_kilosort4_and_bombcell(tmp_path, raw_metrics, request):
 
 def test_template_windows_follow_kilosort_geometry(tmp_path, ks_folder, fake_bombcell):
     ks, _ = ks_folder
-    # Kilosort 4 defaults: the windows equal Bombcell's own defaults
-    np.save(ks / "ops.npy", np.array({"nt": 61, "nt0min": 20}, dtype=object), allow_pickle=True)
+    # Kilosort 4 defaults at 30 kHz: the windows equal Bombcell's own defaults
+    np.save(ks / "ops.npy", np.array({"nt": 61, "nt0min": 20, "fs": 30000.0}, dtype=object), allow_pickle=True)
     run_curation(ks, tmp_path / "w" / "c", raw_metrics="none")
     p = fake_bombcell["run"]["param"]
     assert (p["spike_width"], p["waveform_baseline_window_start"], p["waveform_baseline_window_stop"],
             p["waveformBaselineNoiseWindow"]) == (61, 0, 10, 10)
     assert (p["minWidthFirstPeak_nonSomatic"], p["minWidthMainTrough_nonSomatic"]) == (4, 5)
     # short templates (e.g. 10 kHz): the baseline window must end before the trough
-    np.save(ks / "ops.npy", np.array({"nt": 21, "nt0min": 7}, dtype=object), allow_pickle=True)
+    np.save(ks / "ops.npy", np.array({"nt": 21, "nt0min": 7, "fs": 10000.0}, dtype=object), allow_pickle=True)
     run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none")
     p = fake_bombcell["run"]["param"]
     assert p["spike_width"] == 21 and p["waveform_baseline_window_stop"] == 3 < 7
-    # the non-somatic width thresholds (samples) shrink with the template length, with floors
-    assert (p["minWidthFirstPeak_nonSomatic"], p["minWidthMainTrough_nonSomatic"]) == (2, 3)
+    # the non-somatic width thresholds stay the same times (4 and 5 samples at 30 kHz)
+    assert p["minWidthFirstPeak_nonSomatic"] == pytest.approx(4 / 3)
+    assert p["minWidthMainTrough_nonSomatic"] == pytest.approx(5 / 3)
+    # without fs in ops: the sorter's sampling rate (params.py, 10 kHz)
+    np.save(ks / "ops.npy", np.array({"nt": 31, "nt0min": 10}, dtype=object), allow_pickle=True)
+    run_curation(ks, tmp_path / "w" / "c3", raw_metrics="none")
+    assert fake_bombcell["run"]["param"]["minWidthFirstPeak_nonSomatic"] == pytest.approx(4 / 3)
+
+
+def _block_layout():
+    """Two 4 x 4 blocks of 17.5 µm electrodes, 400 µm apart (a block-wise MaxWell selection)."""
+    xy = [(x * 17.5 + b * 400.0, y * 17.5) for b in (0, 1) for x in range(4) for y in range(4)]
+    return np.array(xy)
+
+
+def _decay_templates(xy, peaks, k, nt=31, trough=10):
+    """One template per peak channel: a spike whose amplitude falls as exp(-k d) with the distance."""
+    t = np.arange(nt)
+    shape = -np.exp(-0.5 * ((t - trough) / 1.5) ** 2)
+    out = np.zeros((len(peaks), nt, len(xy)))
+    for i, p in enumerate(peaks):
+        d = np.hypot(*(xy - xy[p]).T)
+        out[i] = shape[:, None] * np.exp(-k * d)[None]
+    return out
+
+
+def test_spatial_decay_2d_recovers_the_decay():
+    from deephys.acquisition.curate import spatial_decay_2d
+
+    xy = _block_layout()
+    T = _decay_templates(xy, [0, 5, 21], k=0.04)
+    np.testing.assert_allclose(spatial_decay_2d(T, xy, 50.0), 0.04, rtol=1e-3)
+    # the channels of the other block, 400 µm away, do not take part
+    assert np.isnan(spatial_decay_2d(T, xy, 10.0)).all()  # too few channels within 10 µm
+    lin = spatial_decay_2d(T, xy, 50.0, linear=True)
+    assert (lin > 0).all()
+    flat = np.zeros((1, 31, len(xy)))
+    assert np.isnan(spatial_decay_2d(flat, xy)).all()
+
+
+def test_spatial_decay_replaces_bombcell_fit_and_reclassifies(tmp_path, ks_folder, fake_bombcell):
+    ks, _ = ks_folder
+    xy = _block_layout()
+    np.save(ks / "channel_positions.npy", xy)
+    np.save(ks / "whitening_mat_inv.npy", np.eye(len(xy)))
+    np.save(ks / "channel_map.npy", np.arange(len(xy), dtype=np.int32))
+    np.save(ks / "templates.npy", _decay_templates(xy, [0, 5, 10, 17, 30], k=0.04).astype(np.float32))
+    bc = sys.modules["bombcell"]
+    run = bc.run_bombcell
+
+    def run_bombcell(ks_dir, save_path, param, save_figures=False):
+        run(ks_dir, save_path, param, save_figures)
+        ids = np.arange(5)
+        # Bombcell's column fit failed for every unit (its start value)
+        qm = {"phy_clusterID": ids, "spatialDecaySlope": np.full(5, -0.1)}
+        pd.DataFrame({"phy_clusterID": ids, "spatialDecaySlope": qm["spatialDecaySlope"]}).to_parquet(
+            Path(save_path) / "templates._bc_qMetrics.parquet")
+        return qm, {**param, "computeSpatialDecay": True, "spDecayLinFit": False}
+
+    def get_quality_unit_type(param, qm):
+        noise = (qm["spatialDecaySlope"] < 0.01) | (qm["spatialDecaySlope"] > 0.1)
+        return noise.astype(float), np.where(noise, "NOISE", "GOOD")
+
+    bc.run_bombcell, bc.get_quality_unit_type = run_bombcell, get_quality_unit_type
+    out = run_curation(ks, tmp_path / "w" / "c", raw_metrics="none")
+    table = load_unit_types(tmp_path / "w", out)
+    assert table["bc_label"].tolist() == ["GOOD"] * 5 and table["accepted"].all()
+    assert out["spatial_decay"] == "2d_50um" and out["spatial_decay_type_changes"] == 3  # units 0, 3 (NOISE) and 4 (MUA)
+    work = tmp_path / "w" / "c" / "bombcell"
+    q = pd.read_parquet(work / "templates._bc_qMetrics.parquet")
+    np.testing.assert_allclose(q["spatialDecaySlope"], 0.04, rtol=1e-3)
+    assert (q["spatialDecaySlope_bombcell"] == -0.1).all()
+    assert (work / "cluster_spatialDecaySlope_bombcell.tsv").is_file()
+    # Bombcell's own fit on request: its types stay
+    out = run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none", spatial_decay_radius_um=None)
+    assert "spatial_decay" not in out
+    assert load_unit_types(tmp_path / "w", out)["bc_label"].tolist() == ["NOISE", "GOOD", "GOOD", "NOISE", "MUA"]
+    # Bombcell switched the metric off (coarse layout): nothing is replaced
+
+    def run_off(ks_dir, save_path, param, save_figures=False):
+        qm, p = run_bombcell(ks_dir, save_path, param, save_figures)
+        return qm, {**p, "computeSpatialDecay": False}
+
+    bc.run_bombcell = run_off
+    out = run_curation(ks, tmp_path / "w" / "c3", raw_metrics="none")
+    assert out["spatial_decay"] == "off"
+    assert load_unit_types(tmp_path / "w", out)["bc_label"].tolist() == ["NOISE", "GOOD", "GOOD", "NOISE", "MUA"]
+
+
+def test_duplicate_removal_copies_pc_features(tmp_path, ks_folder, fake_bombcell):
+    ks, _ = ks_folder
+    path = tmp_path / "bc.json"
+    path.write_text(json.dumps({"removeDuplicateSpikes": True}))
+    fake_bombcell_defaults = sys.modules["bombcell"].get_default_parameters
+
+    def defaults(*args, **kwargs):
+        return {**fake_bombcell_defaults(*args, **kwargs), "removeDuplicateSpikes": False}
+
+    sys.modules["bombcell"].get_default_parameters = defaults
+    with pytest.raises(FileNotFoundError, match="removeDuplicateSpikes"):
+        run_curation(ks, tmp_path / "w" / "c", raw_metrics="none", params_file=path)
+    n = len(np.load(ks / "spike_times.npy"))
+    np.save(ks / "pc_features.npy", np.zeros((n, 3, 4), np.float32))
+    np.save(ks / "pc_feature_ind.npy", np.zeros((5, 4), np.uint32))
+    run_curation(ks, tmp_path / "w" / "c2", raw_metrics="none", params_file=path)
+    assert fake_bombcell["run"]["param"]["removeDuplicateSpikes"] is True

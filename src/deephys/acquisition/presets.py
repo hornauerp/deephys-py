@@ -44,7 +44,10 @@ class KilosortPreset:
         Channels used for local whitening and detection (``whitening_range`` and
         ``nearest_chans``).
     nt_ms, nt0min_ms
-        Template length and trough position in ms.
+        Template length and trough position in ms. ``hdmea``: 1 ms before and 2 ms after the
+        trough, the window of the analyzer templates, so that the curation's waveform metrics
+        see the whole spike (Kilosort's own 2 ms with the trough at 0.67 ms cut the
+        repolarisation and the baseline).
     th_universal, th_learned
         Detection thresholds.
     batch_ms
@@ -114,8 +117,8 @@ HDMEA = KilosortPreset(
     adapt_to_pitch=True,
     x_centers=16,
     block_channels=16,
-    nt_ms=2.1,
-    nt0min_ms=0.7,
+    nt_ms=3.1,
+    nt0min_ms=1.0,
     th_universal=7,
     th_learned=6,
     batch_ms=2000,

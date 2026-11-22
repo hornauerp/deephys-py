@@ -201,9 +201,10 @@ def stage_curate(ctx: StageContext) -> dict[str, Any]:
             mode, binary = "recording", None
     out = run_curation(sorter_folder, ctx.stage_folder("curate"),
                        recording=recording if mode == "recording" else None,
-                       params_file=c.bombcell_params, raw_metrics=mode,
+                       params_file=c.bombcell_params_file, raw_metrics=mode,
                        accepted_types=c.accepted_types, require_ks_good=c.require_ks_good,
-                       binary_path=binary, gain_to_uv=gain)
+                       binary_path=binary, gain_to_uv=gain,
+                       spatial_decay_radius_um=c.spatial_decay_radius_um)
     out["raw_metrics_source"] = mode
     if binary is not None and not run.sorting.keep_binary:
         binary.unlink()
@@ -252,15 +253,16 @@ def acquisition_stages() -> list[Stage]:
     return [
         Stage("prepare", "2", stage_prepare,
               params=lambda c: {"bit_depth": c["run"].acquisition.bit_depth}),
-        Stage("sort", "2", stage_sort, ("prepare",), resources="gpu", env="sorting",
+        Stage("sort", "3", stage_sort, ("prepare",), resources="gpu", env="sorting",
               params=lambda c: {"external": c["well"].get("sorter_folder"),
                                 "sorter": c["run"].sorting.sorter,
                                 "preset": c["run"].sorting.preset,
                                 "overrides": dict(c["run"].sorting.overrides),
                                 "use_binary_file": c["run"].sorting.use_binary_file}),
-        Stage("curate", "2", stage_curate, ("sort",), env="sorting",
-              params=lambda c: {**c["run"].curation.model_dump(mode="json", exclude={"bombcell_params"}),
-                                "bombcell_params": _params_file_identity(c["run"].curation.bombcell_params)}),
+        Stage("curate", "3", stage_curate, ("sort",), env="sorting",
+              params=lambda c: {
+                  **c["run"].curation.model_dump(mode="json", exclude={"bombcell_params"}),
+                  "bombcell_params": _params_file_identity(c["run"].curation.bombcell_params_file)}),
         Stage("analyze", "1", stage_analyze, ("prepare", "sort", "curate"),
               params=lambda c: {**c["run"].analyze.model_dump(mode="json"), "seed": c["run"].seed}),
         Stage("split", "1", stage_split, ("prepare", "sort"),

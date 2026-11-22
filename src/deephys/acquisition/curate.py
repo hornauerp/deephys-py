@@ -9,7 +9,19 @@ Bombcell is run with its default parameters unless ``params_file`` is given (a J
 Bombcell parameter names and values). ``minNumSpikes`` may be given as ``{"per_second": r}``:
 r times the duration of the sorting. ``MEA_PARAMS`` holds the thresholds of Table S1 of the
 2026 cell-type paper (MaxWell cultures, Kilosort 2.5 at 10 kHz) without the parameters that
-depend on the template length or come from the data (sampling rate, gain, sync channels).
+depend on the template length or come from the data (sampling rate, gain, sync channels);
+the pipeline uses them by default (``curation.bombcell_params: mea``).
+
+Two Bombcell metrics assume a linear probe sampled at 30 kHz and are adapted to planar arrays:
+
+- Spatial decay: Bombcell fits the template amplitude over the 10 channels of a ±33 µm column
+  nearest to the peak in y. On a block-wise electrode selection the column runs out of nearby
+  channels and the fit includes channels hundreds of µm away; it then stops at its start value
+  and the unit is classified as noise. With ``spatial_decay_radius_um`` (default) the decay is
+  fitted over the channels within that distance of the peak channel in 2D instead, and the
+  units are classified again with Bombcell's own rules.
+- Non-somatic widths: Bombcell's Kilosort 4 thresholds are 4 and 5 samples at 30 kHz; they are
+  converted to the same times at the sorting's sampling rate.
 """
 
 from __future__ import annotations
@@ -20,6 +32,7 @@ import json
 import logging
 import re
 import shutil
+import warnings
 from collections.abc import Iterable
 from importlib import metadata
 from pathlib import Path
@@ -118,10 +131,13 @@ def _read_params_py(path: Path) -> dict[str, Any]:
     return out
 
 
-_KS4_SPIKE_WIDTH = 61  # template length Bombcell's Kilosort 4 defaults are made for
+_KS4_FS = 30000.0  # sampling rate Bombcell's Kilosort 4 sample-count defaults are made for
+SPATIAL_DECAY_RADIUS_UM = 50.0
+_SPATIAL_DECAY_MIN_CHANNELS = 5
 
 
-def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, int]:
+def _template_windows(sorter_folder: Path, kilosort_version: int,
+                      fs: float | None = None) -> dict[str, float]:
     """Bombcell's template windows for the sorter's template length and trough position.
 
     Bombcell's Kilosort 4 defaults assume 61-sample templates with the trough at sample 20:
@@ -129,9 +145,9 @@ def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, i
     halfway to the trough. Templates of another length (e.g. at a lower sampling rate) put
     the trough inside that window and every unit fails the baseline-flatness criterion, so
     the same proportions are taken from ``ops.npy``. The non-somatic width thresholds are
-    sample counts as well (4 and 5 samples for 61-sample templates); they are scaled by the
-    template length with Bombcell's own rule for other spike widths (at least 2 and 3
-    samples). Empty if the geometry is unknown.
+    sample counts at 30 kHz as well (4 and 5 samples); they are converted to the same times at
+    the sorting's sampling rate (``ops["fs"]``, else ``fs``), as fractional samples (Bombcell
+    measures the widths with interpolation). Empty if the geometry is unknown.
     """
     ops_file = sorter_folder / "ops.npy"
     if kilosort_version < 4 or not ops_file.is_file():
@@ -141,11 +157,107 @@ def _template_windows(sorter_folder: Path, kilosort_version: int) -> dict[str, i
     if nt is None or nt0min is None:
         return {}
     half = max(1, int(nt0min) // 2)
-    scale = int(nt) / _KS4_SPIKE_WIDTH
-    return {"spike_width": int(nt), "waveform_baseline_window_start": 0,
-            "waveform_baseline_window_stop": half, "waveformBaselineNoiseWindow": half,
-            "minWidthFirstPeak_nonSomatic": max(2, round(4 * scale)),
-            "minWidthMainTrough_nonSomatic": max(3, round(5 * scale))}
+    out: dict[str, float] = {"spike_width": int(nt), "waveform_baseline_window_start": 0,
+                             "waveform_baseline_window_stop": half, "waveformBaselineNoiseWindow": half}
+    rate = ops.get("fs", fs)
+    if rate is not None:
+        scale = float(rate) / _KS4_FS
+        out.update(minWidthFirstPeak_nonSomatic=4 * scale, minWidthMainTrough_nonSomatic=5 * scale)
+    return out
+
+
+def spatial_decay_2d(templates: np.ndarray, positions: np.ndarray,
+                     radius_um: float = SPATIAL_DECAY_RADIUS_UM, linear: bool = False,
+                     min_channels: int = _SPATIAL_DECAY_MIN_CHANNELS) -> np.ndarray:
+    """Spatial decay of each template over the channels within ``radius_um`` of its peak.
+
+    ``templates``: (units, samples, channels); ``positions``: (channels, 2) in µm. The peak
+    amplitude (largest absolute value) of every channel, normalised to the peak channel's, is
+    fitted against the distance to the peak channel, as Bombcell does over its channel column:
+    ``c exp(-k d)`` (returns k, 1/µm) or, with ``linear``, ``m d + c`` (returns -m). NaN with
+    fewer than ``min_channels`` channels in reach or when the fit fails.
+    """
+    from scipy.optimize import curve_fit
+
+    amp = np.abs(np.asarray(templates, float)).max(axis=1)
+    positions = np.asarray(positions, float)
+    out = np.full(len(amp), np.nan)
+    for i, a in enumerate(amp):
+        if not np.all(np.isfinite(a)):
+            continue
+        peak = int(np.argmax(a))
+        if a[peak] <= 0:
+            continue
+        d = np.hypot(*(positions - positions[peak]).T)
+        use = d <= radius_um
+        if use.sum() < min_channels:
+            continue
+        x, y = d[use], a[use] / a[peak]
+        if linear:
+            out[i] = -float(np.polyfit(x, y, 1)[0])
+            continue
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                (k, _), _ = curve_fit(lambda x, k, c: c * np.exp(-k * x), x, y, p0=[0.05, 1.0],
+                                      maxfev=5000)
+            out[i] = float(k)
+        except (RuntimeError, ValueError):
+            pass
+    return out
+
+
+def _unwhitened_templates(ks_input: Path) -> np.ndarray:
+    """Kilosort templates without whitening, as Bombcell loads them."""
+    t = np.load(ks_input / "templates.npy")
+    return t @ np.load(ks_input / "whitening_mat_inv.npy")
+
+
+def _reclassify_spatial_decay(bc, result, ks_input: Path, work: Path, radius_um: float) -> dict[str, Any]:
+    """Replace Bombcell's spatial decay by the 2D fit and classify the units again.
+
+    ``result``: what ``run_bombcell`` returned (quality metrics, effective parameters, ...).
+    Bombcell's type table, spatial-decay table and metric table are rewritten; its own
+    spatial decay is kept as ``spatialDecaySlope_bombcell``. Nothing changes when Bombcell
+    switched the spatial decay off (electrode rows farther apart than 30 µm).
+    """
+    if not isinstance(result, tuple) or len(result) < 2:
+        return {}
+    quality_metrics, param = result[0], result[1]
+    if not param.get("computeSpatialDecay"):
+        return {"spatial_decay": "off"}
+    ids = np.asarray(quality_metrics["phy_clusterID"]).astype(int)
+    old = np.asarray(quality_metrics["spatialDecaySlope"], float).copy()
+    slopes = spatial_decay_2d(_unwhitened_templates(ks_input), np.load(ks_input / "channel_positions.npy"),
+                              radius_um, linear=bool(param.get("spDecayLinFit")))
+    inside = (ids >= 0) & (ids < len(slopes))
+    new = old.copy()
+    new[inside] = slopes[ids[inside]]
+    quality_metrics["spatialDecaySlope"] = new
+    old_types = pd.read_csv(ks_input / _TYPE_FILE, sep="\t")
+    _, labels = bc.get_quality_unit_type(param, quality_metrics)
+    labels = np.asarray(labels).astype(str)
+    pd.DataFrame({"cluster_id": ids, "bc_unitType": labels}).to_csv(ks_input / _TYPE_FILE, sep="\t", index=False)
+    pd.DataFrame({"cluster_id": ids, "spatialDecaySlope": new}).to_csv(
+        ks_input / "cluster_spatialDecaySlope.tsv", sep="\t", index=False)
+    pd.DataFrame({"cluster_id": ids, "spatialDecaySlope": old}).to_csv(
+        ks_input / "cluster_spatialDecaySlope_bombcell.tsv", sep="\t", index=False)
+    lookup = dict(zip(ids.tolist(), new.tolist()))
+    for table in work.glob("templates._bc_qMetrics.*"):
+        q = pd.read_parquet(table) if table.suffix == ".parquet" else pd.read_csv(table)
+        if "phy_clusterID" not in q or "spatialDecaySlope" not in q:
+            continue
+        q["spatialDecaySlope_bombcell"] = q["spatialDecaySlope"]
+        q["spatialDecaySlope"] = q["phy_clusterID"].astype(int).map(lookup).fillna(q["spatialDecaySlope"])
+        if table.suffix == ".parquet":
+            q.to_parquet(table, index=False)
+        else:
+            q.to_csv(table, index=False)
+    before = dict(zip(old_types["cluster_id"].astype(int), bombcell_type_code(old_types["bc_unitType"].to_numpy())))
+    after = bombcell_type_code(labels)
+    changed = int(sum(not (before.get(int(i), np.nan) == c or (np.isnan(c) and np.isnan(before.get(int(i), np.nan))))
+                      for i, c in zip(ids, after)))
+    return {"spatial_decay": f"2d_{radius_um:g}um", "spatial_decay_type_changes": changed}
 
 
 def _ks_labels(sorter_folder: Path) -> dict[int, str]:
@@ -167,7 +279,8 @@ def _copy_inputs(sorter_folder: Path, target: Path, with_pcs: bool) -> None:
         if src.is_file():
             shutil.copy2(src, target / name)
     if with_pcs and not all((target / n).is_file() for n in _PC_FILES):
-        raise FileNotFoundError("computeDistanceMetrics needs pc_features.npy and pc_feature_ind.npy")
+        raise FileNotFoundError("computeDistanceMetrics and removeDuplicateSpikes need pc_features.npy "
+                                "and pc_feature_ind.npy")
 
 
 def _load_overrides(params_file: Path | None) -> dict[str, Any]:
@@ -227,6 +340,7 @@ def run_curation(
     binary_path: Path | None = None,
     gain_to_uv: float | None = None,
     kilosort_version: int | None = None,
+    spatial_decay_radius_um: float | None = SPATIAL_DECAY_RADIUS_UM,
 ) -> dict[str, Any]:
     """Classify the units of a Kilosort output with Bombcell.
 
@@ -254,12 +368,16 @@ def run_curation(
     binary_path, gain_to_uv, kilosort_version
         Raw binary (``"binary"`` mode), its gain in uV per bit (default: from the
         recording), and the Kilosort major version (default: 4 if ``ops.npy`` exists).
+    spatial_decay_radius_um
+        Fit the spatial decay over the channels within this distance (2D) of the peak channel
+        and classify the units again (see the module notes); ``None`` keeps Bombcell's fit.
 
     Returns
     -------
     dict
         ``unit_types_file`` (relative to ``folder.parent``), ``n_units``, ``n_accepted``,
-        ``bombcell_version``, ``params`` (effective Bombcell parameters) and ``raw_metrics``.
+        ``bombcell_version``, ``params`` (effective Bombcell parameters), ``raw_metrics`` and,
+        with the 2D spatial decay, ``spatial_decay`` and ``spatial_decay_type_changes``.
     """
     if raw_metrics not in ("recording", "binary", "none"):
         raise ValueError(f"raw_metrics must be 'recording', 'binary' or 'none', got {raw_metrics!r}")
@@ -280,7 +398,8 @@ def run_curation(
     if work.exists():
         shutil.rmtree(work)
     folder.mkdir(parents=True, exist_ok=True)
-    _copy_inputs(sorter_folder, ks_input, bool(overrides.get("computeDistanceMetrics")))
+    _copy_inputs(sorter_folder, ks_input,
+                 bool(overrides.get("computeDistanceMetrics") or overrides.get("removeDuplicateSpikes")))
 
     ks_params = _read_params_py(sorter_folder / "params.py")
     if kilosort_version is None:
@@ -322,7 +441,7 @@ def run_curation(
         param["ephys_sample_rate"] = fs
     if raw_file is not None:
         param["nChannels"], param["nSyncChannels"] = n_channels, 0
-    param.update(_template_windows(sorter_folder, kilosort_version))
+    param.update(_template_windows(sorter_folder, kilosort_version, fs))
     param["extractRaw"] = raw_file is not None
     param.update(plotGlobal=False, plotDetails=False, savePlots=False, verbose=False, saveAsTSV=True,
                  unit_type_for_phy=True)
@@ -336,9 +455,12 @@ def run_curation(
     param.update(overrides)
 
     buffer = io.StringIO()
+    spatial: dict[str, Any] = {}
     try:
         with contextlib.redirect_stdout(buffer):
-            bc.run_bombcell(str(ks_input), str(work), param, save_figures=False)
+            result = bc.run_bombcell(str(ks_input), str(work), param, save_figures=False)
+            if spatial_decay_radius_um is not None:
+                spatial = _reclassify_spatial_decay(bc, result, ks_input, work, float(spatial_decay_radius_um))
     finally:
         logger.debug("bombcell output: %s", buffer.getvalue().strip())
         if temp_raw is not None:
@@ -379,6 +501,7 @@ def run_curation(
         "bombcell_version": _bombcell_version(),
         "params": effective,
         "raw_metrics": raw_metrics,
+        **spatial,
     }
 
 

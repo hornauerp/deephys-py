@@ -103,7 +103,35 @@ def test_config_defaults_and_preset():
     assert p.curation.accepted_types == (1,) and p.curation.require_ks_good
     assert p.preset == "strict_curation"
     m = resolve_config(preset="mea_bombcell")
-    assert m.curation.bombcell_params.is_file() and m.curation.accepted_types == (1, 2)
+    assert m.curation == c.curation
+
+
+def test_config_bombcell_params(tmp_path):
+    from deephys.config.schema import MEA_BOMBCELL_PARAMS, RunConfig
+
+    c = resolve_config()
+    assert c.curation.bombcell_params == "mea"
+    assert c.curation.bombcell_params_file == MEA_BOMBCELL_PARAMS and MEA_BOMBCELL_PARAMS.is_file()
+    # the name, not the installation path, is stored with the project
+    dumped = json.loads(json.dumps(dump_config(c)))
+    assert dumped["curation"]["bombcell_params"] == "mea"
+    assert RunConfig.model_validate(dumped).curation.bombcell_params_file == MEA_BOMBCELL_PARAMS
+    d = resolve_config(preset="bombcell_defaults")
+    assert d.curation.bombcell_params is None and d.curation.bombcell_params_file is None
+    assert resolve_config({"curation": {"bombcell_params": None}}).curation.bombcell_params_file is None
+    f = tmp_path / "bc.json"
+    u = resolve_config({"curation": {"bombcell_params": str(f)}})
+    assert u.curation.bombcell_params_file == f
+
+
+def test_cli_localize_keeps_named_bombcell_params():
+    from types import SimpleNamespace
+
+    from deephys.cli import _localize
+
+    args = SimpleNamespace()
+    assert _localize(resolve_config(), args).curation.bombcell_params == "mea"
+    assert _localize(resolve_config(preset="bombcell_defaults"), args).curation.bombcell_params is None
 
 
 def test_config_rejects_unknown_keys_and_bad_values(tmp_path):

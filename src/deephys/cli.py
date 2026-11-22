@@ -123,7 +123,7 @@ def _localize(config, args):
     update = {"runner": config.runner.model_copy(update=runner)} if runner else {}
     for section, field in (("sorting", "scratch"), ("curation", "bombcell_params")):
         sec = getattr(config, section)
-        if getattr(sec, field):
+        if isinstance(getattr(sec, field), Path):  # not a named setting such as "mea"
             update[section] = sec.model_copy(
                 update={field: localize(getattr(sec, field), mapper)})
     return config.model_copy(update=update)

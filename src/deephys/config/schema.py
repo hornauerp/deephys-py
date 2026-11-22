@@ -29,14 +29,24 @@ class SortingConfig(_Strict):
     scratch_quota_gb: float | None = Field(default=None, gt=0)
 
 
+#: Bombcell thresholds for MEA cultures shipped with deephys (``curation.bombcell_params: mea``).
+MEA_BOMBCELL_PARAMS = Path(__file__).parents[1] / "acquisition" / "bombcell_mea.json"
+
+
 class CurationConfig(_Strict):
-    bombcell_params: Path | None = None  # JSON of Bombcell parameters; None: Bombcell's defaults
+    # Bombcell parameters: "mea" (the MEA culture thresholds shipped with deephys), a JSON file
+    # of Bombcell parameters, or None for Bombcell's own defaults. "mea" is resolved on the
+    # machine that runs the stage, so a project config stays valid across installations.
+    bombcell_params: Literal["mea"] | Path | None = "mea"
     accepted_types: tuple[int, ...] = (1, 2)  # 0 noise, 1 good, 2 MUA, 3/4 non-somatic
     require_ks_good: bool = False
     # Bombcell reads raw waveforms from an int16 binary only. "binary": keep the sorter's
     # binary until curation, then delete it (unless sorting.keep_binary); "recording": write
     # a temporary copy of the recording; "none": skip raw-waveform metrics.
     raw_metrics: Literal["binary", "recording", "none"] = "binary"
+    # Spatial decay fitted over the channels within this distance (µm, 2D) of the peak channel
+    # instead of Bombcell's linear-probe channel column; None keeps Bombcell's fit.
+    spatial_decay_radius_um: float | None = Field(default=50.0, gt=0)
 
     @model_validator(mode="after")
     def _check_types(self) -> CurationConfig:
@@ -44,6 +54,11 @@ class CurationConfig(_Strict):
         if bad or not self.accepted_types:
             raise ValueError(f"accepted_types must be a non-empty subset of 0-4, got {bad}")
         return self
+
+    @property
+    def bombcell_params_file(self) -> Path | None:
+        """The Bombcell parameter file to use; None for Bombcell's defaults."""
+        return MEA_BOMBCELL_PARAMS if self.bombcell_params == "mea" else self.bombcell_params
 
 
 class AnalyzeConfig(_Strict):
@@ -185,9 +200,11 @@ PRESETS: dict[str, dict[str, Any]] = {
     "default": {},
     # Strict unit selection: Bombcell GOOD (no MUA) and Kilosort good.
     "strict_curation": {"curation": {"accepted_types": [1], "require_ks_good": True}},
-    # Bombcell thresholds of the 2026 cell-type paper (Table S1) for MEA cultures.
-    "mea_bombcell": {"curation": {"bombcell_params": str(
-        Path(__file__).parents[1] / "acquisition" / "bombcell_mea.json")}},
+    # Bombcell thresholds of the 2026 cell-type paper (Table S1) for MEA cultures; now the
+    # default, kept so that existing configurations still resolve.
+    "mea_bombcell": {"curation": {"bombcell_params": "mea"}},
+    # Bombcell's own default thresholds (the previous default).
+    "bombcell_defaults": {"curation": {"bombcell_params": None}},
 }
 
 

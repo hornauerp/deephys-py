@@ -77,13 +77,13 @@ def test_resolve_params_precedence():
                        use_binary_file=False, keep_binary=True)
     assert p["Th_universal"] == 5 and p["n_jobs"] == 2
     assert p["use_binary_file"] is False and p["delete_recording_dat"] is False
-    assert p["nt"] == 21 and p["whitening_range"] == 16
+    assert p["nt"] == 31 and p["whitening_range"] == 16
     assert resolve_params(10000.0, get_preset("hdmea"))["delete_recording_dat"] is True
 
 
 def test_even_template_length_is_made_odd():
-    assert resolve_params(20000.0, "hdmea")["nt"] == 43
-    assert resolve_params(10000.0, "hdmea")["nt"] == 21
+    assert resolve_params(20000.0, "hdmea")["nt"] == 63
+    assert resolve_params(10000.0, "hdmea")["nt"] == 31
     assert resolve_params(20000.0, "hdmea", overrides={"nt": 42})["nt"] == 42
 
 

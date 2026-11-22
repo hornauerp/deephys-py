@@ -4,6 +4,29 @@ All notable changes to deephys. Versions follow [Semantic Versioning](https://se
 changes that alter results also bump the affected stage or feature-family version, so
 existing projects recompute only what changed (`docs/decisions.md`).
 
+## Unreleased
+
+### Changed
+- Curation: the Bombcell thresholds for MEA cultures (Table S1 of the 2026 cell-type paper,
+  with duplicate-spike removal) are the default (`curation.bombcell_params: mea`); the
+  preset `bombcell_defaults` restores Bombcell's own thresholds, and `mea_bombcell` now equals
+  the default. Bombcell's refractory test labelled most clean low-rate units MUA, and without
+  duplicate removal copies of a unit were accepted as units of their own.
+- `hdmea` Kilosort preset: template window 1 ms before and 2 ms after the trough (was 2.1 ms
+  with the trough at 0.7 ms). Sort and curate stage versions 3, so existing projects are
+  sorted and curated again.
+- Curation: Bombcell's spatial decay is fitted over the channels within 50 µm of the peak
+  channel in 2D (`curation.spatial_decay_radius_um`) and the units are classified again;
+  Bombcell's column fit failed on block-wise electrode selections and called such units
+  noise.
+- Curation: Bombcell's non-somatic width thresholds are converted to times at the sorting's
+  sampling rate instead of rounded up to at least 2 and 3 samples.
+- `mea` Bombcell thresholds: duplicate spikes within 0.5 ms are removed before the metrics.
+
+### Fixed
+- `removeDuplicateSpikes` in a Bombcell parameter file failed: the principal-component files
+  Bombcell needs for it are now copied.
+
 ## 0.1.0 — 2026-11-10
 
 First release: the Python successor of MATLAB DeePhys, from raw MaxWell recordings to unit

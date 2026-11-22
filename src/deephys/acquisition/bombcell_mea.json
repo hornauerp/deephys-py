@@ -1,8 +1,8 @@
 {
   "saveSpikes_withoutDuplicates": true,
   "recomputeDuplicateSpikes": false,
-  "removeDuplicateSpikes": false,
-  "duplicateSpikeWindow_s": 1e-05,
+  "removeDuplicateSpikes": true,
+  "duplicateSpikeWindow_s": 0.0005,
   "detrendWaveform": true,
   "nRawSpikesToExtract": 100,
   "decompress_data": false,
