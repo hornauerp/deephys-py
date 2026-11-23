@@ -66,6 +66,7 @@ def write_maxwell_file(
     seed=0,
     compression=None,
     traces=None,
+    trigger=None,
 ):
     """Write a synthetic MaxWell file.
 
@@ -87,6 +88,9 @@ def write_maxwell_file(
     traces
         ``{(well_name, rec_index): uint16 array (channels x samples)}`` replacing the noise
         of those recordings (current layout only).
+    trigger
+        ``(trigger_pre, trigger_post)`` samples written to every recording of wells with
+        several recordings, which makes them axon scans (activity scans have none).
     """
     traces = traces or {}
     rng = np.random.default_rng(seed)
@@ -133,3 +137,6 @@ def write_maxwell_file(
                     )
                 group.create_dataset("groups/routed/raw", data=data, compression=compression)
                 group["groups/routed/frame_nos"] = np.arange(n_samples, dtype=np.int64)
+                if trigger is not None and len(rec_electrodes) > 1:  # axon scan snippets
+                    group["groups/routed/trigger_pre"] = np.array([trigger[0]])
+                    group["groups/routed/trigger_post"] = np.array([trigger[1]])

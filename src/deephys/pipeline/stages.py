@@ -31,6 +31,30 @@ class Stage:
     params: Callable[[Any], Any] = lambda config: None  # selects this stage's config section
     resources: str = "cpu"  # "cpu" or "gpu"
     env: str = "analysis"  # "analysis" or "sorting" (needs kilosort / bombcell)
+    # Stages of another branch (e.g. the axon scan) are rerun by ``start_from`` only when it
+    # names a stage of their branch or a stage they depend on.
+    branch: str = "main"
+
+
+def forced_stages(stages: Sequence[Stage], start_from: str | None) -> set[str]:
+    """Stages a rerun from ``start_from`` forces: it and the later stages of its branch (in
+    the given order), plus every stage that depends on a forced one."""
+    if start_from is None:
+        return set()
+    by_name = {s.name: s for s in stages}
+    if start_from not in by_name:
+        raise ValueError(f"Unknown stage {start_from!r}")
+    names = [s.name for s in stages]
+    branch = by_name[start_from].branch
+    forced = {n for n in names[names.index(start_from):] if by_name[n].branch == branch}
+    grown = True
+    while grown:
+        grown = False
+        for s in stages:
+            if s.name not in forced and any(d in forced for d in s.depends_on):
+                forced.add(s.name)
+                grown = True
+    return forced
 
 
 @dataclass
@@ -95,8 +119,7 @@ def run_well(well_id: str, folder: str | Path, stages: Sequence[Stage], config: 
         outputs[name] = dict(out)
 
     ordered = _toposort(stages, frozenset(external or {}))
-    names = [s.name for s in ordered]
-    forced = set(names[names.index(start_from):]) if start_from else set()
+    forced = forced_stages(ordered, start_from)
     for stage in ordered:
         missing = [d for d in stage.depends_on if d not in keys]
         if missing:

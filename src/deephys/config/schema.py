@@ -33,6 +33,22 @@ class SortingConfig(_Strict):
 MEA_BOMBCELL_PARAMS = Path(__file__).parents[1] / "acquisition" / "bombcell_mea.json"
 
 
+class MergeConfig(_Strict):
+    # Merge oversplit accepted units and remove duplicates (deephys.acquisition.merge), on
+    # sortings from raw data; imported sortings are used as they are.
+    enabled: bool = True
+    preset: str = "similarity_correlograms"  # spikeinterface compute_merge_unit_groups preset
+    remove_redundant: bool = True
+    # Share of shared spikes from which a unit counts as a duplicate and is removed. Use 0.8 for a
+    # more conservative removal (e.g. when only few units are present to begin with).
+    duplicate_threshold: float = Field(default=0.6, gt=0, le=1)
+    # pairs are compared from this share of shared spikes (SpikeInterface's 0.2 misses small copies)
+    agreement_threshold: float = Field(default=0.05, gt=0, le=1)
+    censor_ms: float | None = Field(default=0.4, ge=0)  # merged spikes this close count once
+    max_spikes_per_unit: int = Field(default=500, gt=0)  # spikes per unit for the templates
+    highpass_hz: float = Field(default=150.0, gt=0)  # filter for the templates (as analyze's)
+
+
 class CurationConfig(_Strict):
     # Bombcell parameters: "mea" (the MEA culture thresholds shipped with deephys), a JSON file
     # of Bombcell parameters, or None for Bombcell's own defaults. "mea" is resolved on the
@@ -47,6 +63,10 @@ class CurationConfig(_Strict):
     # Spatial decay fitted over the channels within this distance (µm, 2D) of the peak channel
     # instead of Bombcell's linear-probe channel column; None keeps Bombcell's fit.
     spatial_decay_radius_um: float | None = Field(default=50.0, gt=0)
+    # A unit's spikes this close after its previous spike are double detections and dropped
+    # wherever the sorting is read (sortings from raw data; None keeps them).
+    duplicate_censor_ms: float | None = Field(default=0.3, ge=0)
+    merge: MergeConfig = MergeConfig()
 
     @model_validator(mode="after")
     def _check_types(self) -> CurationConfig:
@@ -89,6 +109,59 @@ class FeaturesConfig(_Strict):
     families: tuple[str, ...] = ("qc", "activity", "unit_regularity", "network_regularity",
                                  "waveform", "acg", "bursts", "ccg", "sttc", "graph", "spatial", "catch22")
     params: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class ScanConfig(_Strict):
+    """Axon scans of the same wells (needs the ``axon`` extra, i.e. axon_tracking).
+
+    When enabled, every network well is paired with the axon scan of the same session, chip
+    and well, which is sorted on its fixed electrodes and turned into unit footprints
+    (``scan_sort`` and ``scan_units`` stages), matched to the network units (``match``) and
+    described by footprint features (``axon_features``). Wells without an axon scan are unaffected.
+    """
+
+    enabled: bool = False
+    # A network well pairs with axon scans of the same chip (chip ID, else wellplate ID) and
+    # well recorded at most max_gap_h hours apart; without a chip ID, only within the same
+    # session folder. Several candidates: the closest in time ("closest"), or the first one
+    # after the network recording ("after", falling back to closest).
+    pairing: Literal["closest", "after"] = "closest"
+    max_gap_h: float = Field(default=24.0, gt=0)
+    # Where to look for axon scans besides the raw path given to `deephys run` (a file,
+    # folder or glob), e.g. when network recordings and scans are in different folders.
+    search_path: str | None = None
+    # Overrides of axon_tracking.scan.hdmea_sorter_params (e.g. {"block_channels": 16}).
+    sorter_overrides: dict[str, Any] = Field(default_factory=dict)
+    # Overrides of axon_tracking.scan.SCAN_QC_PARAMS / SCAN_TE_PARAMS.
+    qc: dict[str, Any] = Field(default_factory=dict)
+    templates: dict[str, Any] = Field(default_factory=dict)
+    # Network units whose soma is not covered by the scan's units become extra regressors of
+    # the footprint deconvolution.
+    network_regressors: bool = True
+    network_exclusion_um: float = Field(default=35.0, gt=0)
+    # Sparse footprints: electrodes above sparse_z x noise and above the level that a share
+    # sparse_null_share of the unit's null footprint reaches, plus all within ring_um of the soma.
+    sparse_z: float = Field(default=3.0, gt=0)
+    sparse_null_share: float = Field(default=0.01, ge=0, le=1)
+    ring_um: float = Field(default=52.5, ge=0)
+    # Also keep the dense footprints as electrode grids (about 7 MB per unit).
+    keep_grids: bool = False
+    # Overrides of deephys.axon.match.MatchParams (e.g. {"min_score": 0.7}).
+    match: dict[str, Any] = Field(default_factory=dict)
+    # Overrides of deephys.axon.footprint.FootprintParams (e.g. {"z_threshold": 6}).
+    footprint: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_overrides(self) -> ScanConfig:
+        from ..axon.footprint import FootprintParams
+        from ..axon.match import MatchParams
+
+        for name, cls in (("match", MatchParams), ("footprint", FootprintParams)):
+            try:
+                cls(**getattr(self, name))
+            except TypeError as err:
+                raise ValueError(f"scans.{name}: {err}") from err
+        return self
 
 
 class AcquisitionConfig(_Strict):
@@ -149,6 +222,10 @@ class SlurmStageResources(_Strict):
     analyze: SlurmResources = SlurmResources(cpus=4, mem_gb=32, time="04:00:00")
     split: SlurmResources = SlurmResources(cpus=2, mem_gb=16, time="02:00:00")
     features: SlurmResources = SlurmResources(cpus=4, mem_gb=32, time="04:00:00")
+    scan_sort: SlurmResources = SlurmResources(cpus=8, mem_gb=64, time="12:00:00", gpus=1)
+    scan_units: SlurmResources = SlurmResources(cpus=8, mem_gb=64, time="08:00:00")
+    match: SlurmResources = SlurmResources(cpus=2, mem_gb=16, time="01:00:00")
+    axon_features: SlurmResources = SlurmResources(cpus=1, mem_gb=8, time="01:00:00")
 
 
 class SlurmConfig(_Strict):
@@ -192,6 +269,7 @@ class RunConfig(_Strict):
     analyze: AnalyzeConfig = AnalyzeConfig()
     existing: ExistingConfig = ExistingConfig()
     features: FeaturesConfig = FeaturesConfig()
+    scans: ScanConfig = ScanConfig()
     runner: RunnerConfig = RunnerConfig()
 
 

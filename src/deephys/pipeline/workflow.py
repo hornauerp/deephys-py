@@ -29,6 +29,7 @@ from .stages import Stage, StageContext
 log = logging.getLogger(__name__)
 
 STAGE_ORDER = ("prepare", "sort", "curate", "analyze", "split", "features")
+SCAN_STAGE_ORDER = ("scan_sort", "scan_units", "match", "axon_features")  # with scans.enabled, after STAGE_ORDER
 
 
 @dataclass
@@ -44,6 +45,9 @@ class WellPlan:
     metadata: list[dict[str, Any]] = field(default_factory=list)  # per segment
     workflow: str = "raw"  # "raw": from raw files; "existing": from a sorter folder
     segments_s: list[tuple[float, float]] | None = None  # explicit segments ("existing")
+    # axon scan of the same well (scans.enabled): path, stream_id, n_configurations,
+    # start_time, identity; None if not paired
+    scan: dict[str, Any] | None = None
 
     def info(self) -> dict[str, Any]:
         return {"well_id": self.well_id, "session": self.session, "chip_id": self.chip_id,
@@ -51,7 +55,7 @@ class WellPlan:
                 "segments_s": None if self.segments_s is None else [list(w) for w in self.segments_s],
                 "analysis_windows": {str(k): [list(w) for w in v]
                                      for k, v in self.analysis_windows.items()},
-                "metadata": self.metadata}
+                "metadata": self.metadata, "scan": self.scan}
 
 
 def _safe(s: str | None) -> str:
@@ -67,7 +71,9 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
     """Discover raw files and group their network wells into wells to sort.
 
     Files of one chip and well within a session are concatenated in recording-time order.
-    A metadata ``experiment`` column overrides the grouping and ``order`` the order.
+    A metadata ``experiment`` column overrides the grouping and ``order`` the order. With
+    ``scans.enabled``, each well is paired with the axon scan of the same session, chip and
+    well (``WellPlan.scan``).
     """
     from ..acquisition.maxwell import discover, group_sessions, read_h5_metadata
 
@@ -97,6 +103,14 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
 
     if table:
         table.warn_unmatched(seen)
+    axon_scans = {}
+    if config.scans.enabled:
+        from ..acquisition.maxwell import find_axon_scans
+
+        scan_files = list(files)
+        if config.scans.search_path:
+            scan_files += discover(config.scans.search_path, on_error="skip")
+        axon_scans = find_axon_scans(scan_files, config.acquisition.session_level)
     plans = []
     for key, members in groups.items():
         members.sort(key=lambda m: m[0])
@@ -120,12 +134,64 @@ def plan_wells(raw_path: str | Path, config: RunConfig,
                 entry.update(json.loads(meta.model_dump_json(exclude_none=True)))
                 entry["div"] = div(meta, h5.get("start_time"))
             seg_meta.append(entry)
-        plans.append(WellPlan(make_well_id(session, chip, stream_id), session, chip, stream_id,
-                              inputs, windows, seg_meta))
+        well_id = make_well_id(session, chip, stream_id)
+        _warn_layout_mismatch(well_id, [(m[3].path, m[4]) for m in members], stream_id)
+        scan = _pair_scan(axon_scans, members, stream_id, config) if config.scans.enabled else None
+        plans.append(WellPlan(well_id, session, chip, stream_id, inputs, windows, seg_meta,
+                              scan=scan))
     ids = [p.well_id for p in plans]
     if len(set(ids)) != len(ids):
         raise ValueError(f"Well IDs are not unique: {sorted(i for i in ids if ids.count(i) > 1)}")
     return sorted(plans, key=lambda p: p.well_id)
+
+
+MIN_LAYOUT_OVERLAP = 0.5
+
+
+def _warn_layout_mismatch(well_id: str, files: list[tuple[Any, str]], stream_id: str) -> None:
+    """Warn when files concatenated into one well share few electrodes: only the common ones
+    are kept, so different electrode layouts (e.g. a sparse and a dense configuration) lose
+    most channels. Keep them apart with the metadata ``experiment`` column."""
+    if len(files) < 2:
+        return
+    from ..acquisition.maxwell import electrode_ids_of
+
+    sets = [electrode_ids_of(path, stream_id, rec_name) for path, rec_name in files]
+    if any(s is None for s in sets):
+        return
+    common = sets[0]
+    for s in sets[1:]:
+        common = np.intersect1d(common, s)
+    share = len(common) / max(min(len(s) for s in sets), 1)
+    if share < MIN_LAYOUT_OVERLAP:
+        log.warning("%s: the %d files share only %d electrodes (%.0f %% of the smallest layout); "
+                    "concatenation keeps only those. Use the metadata 'experiment' column to "
+                    "process different electrode layouts as separate wells.",
+                    well_id, len(files), len(common), 100 * share)
+
+
+def _pair_scan(axon_scans, members, stream_id: str, config: RunConfig) -> dict[str, Any] | None:
+    """The axon scan (from ``find_axon_scans``) of the chip and well of the network files in
+    ``members`` (see ``ScanConfig`` for the rules)."""
+    from ..acquisition.maxwell import choose_axon_scan, read_h5_metadata, session_of
+
+    first = members[0]
+    raw, chip, h5_last = first[3], first[2], members[-1][5]
+    scans = axon_scans.get((chip, stream_id), [])
+    if chip is None:  # no chip identity: only scans of the same session folder
+        session = session_of(raw.path, config.acquisition.session_level)
+        scans = [s for s in scans if s.session == session]
+    chosen = choose_axon_scan(scans, h5_last.get("start_time"), config.scans.pairing,
+                              config.scans.max_gap_h)
+    if chosen is None:
+        return None
+    if len(scans) > 1:
+        log.info("%s %s: %d axon scans, paired with %s", chip, stream_id, len(scans), chosen.path)
+    meta = read_h5_metadata(chosen.path, chosen.stream_id)
+    return {"path": str(Path(chosen.path).absolute()), "stream_id": chosen.stream_id,
+            "n_configurations": chosen.n_configurations, "start_time": chosen.start_time,
+            "identity": file_identity(chosen.path, extra={k: meta.get(k) for k in (
+                "sampling_rate_hz", "lsb_uv", "start_time")})}
 
 
 # ---- rebuilding inputs inside a stage ----------------------------------------------------
@@ -190,7 +256,7 @@ def stage_curate(ctx: StageContext) -> dict[str, Any]:
     c = run.curation
     sort_out = ctx.upstream_outputs["sort"]
     sorter_folder = resolve_output_path(ctx, sort_out, "sorter_folder")
-    recording, _, _ = rebuild_recording(ctx)
+    recording, _, _, pieces = rebuild_recording(ctx, return_pieces=True)
     gain = float(np.asarray(recording.get_channel_gains())[0])
     mode, binary = c.raw_metrics, None
     if mode == "binary":
@@ -209,18 +275,55 @@ def stage_curate(ctx: StageContext) -> dict[str, Any]:
     if binary is not None and not run.sorting.keep_binary:
         binary.unlink()
         out["binary_deleted"] = str(binary)
+    if c.merge.enabled:
+        out.update(_merge_accepted(ctx, pieces, out))
+    elif c.duplicate_censor_ms:
+        out["merges"] = {"groups": [], "removed": [], "duplicate_censor_ms": c.duplicate_censor_ms}
     return out
+
+
+def _merge_accepted(ctx: StageContext, pieces, curate_out: dict[str, Any]) -> dict[str, Any]:
+    """Merge the accepted units (deephys.acquisition.merge) and record the result in the unit
+    table: ``merged_into`` (the unit a unit was merged into), ``redundant``, and ``accepted`` for
+    the units that remain."""
+    import pandas as pd
+
+    from ..acquisition.analyze import filtered_concatenation
+    from ..acquisition.curate import load_unit_types
+    from ..acquisition.merge import find_merges, merge_columns
+    from ..acquisition.sort import load_sorting
+
+    run: RunConfig = ctx.config["run"]
+    m = run.curation.merge
+    types = load_unit_types(ctx.folder, curate_out)
+    accepted = types.loc[types["accepted"].astype(bool), "unit_id"].astype(int).tolist()
+    sorting = load_sorting(ctx.folder, ctx.upstream_outputs["sort"])
+    merges = find_merges(sorting, filtered_concatenation(pieces, m.highpass_hz), accepted,
+                         preset=m.preset, remove_redundant=m.remove_redundant,
+                         duplicate_threshold=m.duplicate_threshold,
+                         agreement_threshold=m.agreement_threshold, censor_ms=m.censor_ms,
+                         duplicate_censor_ms=run.curation.duplicate_censor_ms,
+                         max_spikes_per_unit=m.max_spikes_per_unit,
+                         seed=int_seed(run.seed, ctx.well_id, "merge"))
+    into, redundant = merge_columns(types["unit_id"], merges)
+    types["merged_into"] = pd.array(into, dtype="Int64")
+    types["redundant"] = redundant
+    keep = types["merged_into"].isna().to_numpy() & ~types["redundant"].to_numpy()
+    types["accepted"] = types["accepted"].astype(bool).to_numpy() & keep
+    types.to_csv(ctx.folder / curate_out["unit_types_file"], sep="\t", index=False)
+    return {"merges": merges, "n_accepted_before_merge": len(accepted),
+            "n_accepted": int(types["accepted"].sum())}
 
 
 def stage_analyze(ctx: StageContext) -> dict[str, Any]:
     from ..acquisition.analyze import run_analyze
     from ..acquisition.curate import load_unit_types
-    from ..acquisition.sort import load_sorting
+    from ..acquisition.merge import load_curated_sorting
 
     a = ctx.config["run"].analyze
     _, _, _, pieces = rebuild_recording(ctx, return_pieces=True)
     sort_out = ctx.upstream_outputs["sort"]
-    sorting = load_sorting(ctx.folder, sort_out)
+    sorting = load_curated_sorting(ctx.folder, ctx.upstream_outputs)
     types = load_unit_types(ctx.folder, ctx.upstream_outputs["curate"])
     unit_ids = types.loc[types["accepted"].astype(bool), "unit_id"].tolist()
     if not unit_ids:
@@ -234,11 +337,11 @@ def stage_analyze(ctx: StageContext) -> dict[str, Any]:
 
 
 def stage_split(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.merge import load_curated_sorting
     from ..acquisition.recording import SegmentTable
-    from ..acquisition.sort import load_sorting
     from ..acquisition.split import run_split
 
-    sorting = load_sorting(ctx.folder, ctx.upstream_outputs["sort"])
+    sorting = load_curated_sorting(ctx.folder, ctx.upstream_outputs)
     segments = SegmentTable.from_dict(ctx.upstream_outputs["prepare"]["segments"])
     windows = {int(k): [tuple(w) for w in v] for k, v in (ctx.params or {}).items()} or None
     return run_split(sorting, segments, ctx.stage_folder("split"), analysis_windows=windows)
@@ -259,15 +362,21 @@ def acquisition_stages() -> list[Stage]:
                                 "preset": c["run"].sorting.preset,
                                 "overrides": dict(c["run"].sorting.overrides),
                                 "use_binary_file": c["run"].sorting.use_binary_file}),
-        Stage("curate", "3", stage_curate, ("sort",), env="sorting",
-              params=lambda c: {
-                  **c["run"].curation.model_dump(mode="json", exclude={"bombcell_params"}),
-                  "bombcell_params": _params_file_identity(c["run"].curation.bombcell_params_file)}),
+        Stage("curate", "4", stage_curate, ("sort",), env="sorting", params=_curate_params),
         Stage("analyze", "1", stage_analyze, ("prepare", "sort", "curate"),
               params=lambda c: {**c["run"].analyze.model_dump(mode="json"), "seed": c["run"].seed}),
-        Stage("split", "1", stage_split, ("prepare", "sort"),
+        Stage("split", "2", stage_split, ("prepare", "sort", "curate"),
               params=lambda c: c["well"].get("analysis_windows") or {}),
     ]
+
+
+def _curate_params(c) -> dict[str, Any]:
+    cur = c["run"].curation
+    out = {**cur.model_dump(mode="json", exclude={"bombcell_params"}),
+           "bombcell_params": _params_file_identity(cur.bombcell_params_file)}
+    if cur.merge.enabled:  # the merge samples spikes with the run seed
+        out["merge_seed"] = c["run"].seed
+    return out
 
 
 # ---- existing sortings without raw data ---------------------------------------------------
@@ -463,9 +572,130 @@ def features_stage() -> Stage:
                  params=_features_params)
 
 
-def get_stages(workflow: str = "raw") -> list[Stage]:
+# ---- axon scans of the same wells (scans.enabled) ------------------------------------------
+def stage_scan_sort(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.scans import run_scan_sort
+
+    run: RunConfig = ctx.config["run"]
+    return run_scan_sort(ctx.config["well"]["scan"], ctx.folder / "scan_sort", ctx.folder,
+                         dict(run.scans.sorter_overrides))
+
+
+def stage_scan_units(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.analyze import load_templates
+    from ..acquisition.recording import get_electrode_ids
+    from ..acquisition.scans import network_templates, run_scan_units
+
+    run: RunConfig = ctx.config["run"]
+    network = None
+    if run.scans.network_regressors:
+        recording, _, _ = rebuild_recording(ctx)
+        network = network_templates(load_templates(ctx.folder, ctx.upstream_outputs["analyze"]),
+                                    get_electrode_ids(recording), recording.get_sampling_frequency())
+    sorter_output = resolve_output_path(ctx, ctx.upstream_outputs["scan_sort"], "sorter_output")
+    return run_scan_units(sorter_output, ctx.folder / "scan_units", ctx.folder, run.scans, network)
+
+
+def stage_match(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.analyze import load_templates
+    from ..acquisition.recording import get_electrode_ids
+    from ..acquisition.scans import load_scan_units, network_templates
+    from ..axon.match import MatchParams, match_units
+
+    run: RunConfig = ctx.config["run"]
+    recording, _, _ = rebuild_recording(ctx)
+    fs = recording.get_sampling_frequency()
+    net = network_templates(load_templates(ctx.folder, ctx.upstream_outputs["analyze"]),
+                            get_electrode_ids(recording), fs, max_trough_offset=10**6)
+    units = load_scan_units(ctx.folder, ctx.upstream_outputs["scan_units"])
+    network, scan, info = match_units(net.templates, net.electrodes, net.unit_ids, net.nbefore, units,
+                                      fs, MatchParams(**run.scans.match))
+    folder = ctx.stage_folder("match")
+    network.to_parquet(folder / "network_matches.parquet", index=False)
+    scan.to_parquet(folder / "scan_matches.parquet", index=False)
+    with open(folder / "match_info.json", "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=1, default=str)
+    return {"network_matches": "match/network_matches.parquet",
+            "scan_matches": "match/scan_matches.parquet", "threshold": info["threshold"],
+            "counts": {str(k): int(v) for k, v in info["counts"].items()}}
+
+
+def stage_axon_features(ctx: StageContext) -> dict[str, Any]:
+    from ..acquisition.scans import load_scan_units
+    import pandas as pd
+
+    from ..axon.footprint import FOOTPRINT_VERSION, FootprintParams, footprint_features
+
+    run: RunConfig = ctx.config["run"]
+    params = FootprintParams(**run.scans.footprint)
+    units = load_scan_units(ctx.folder, ctx.upstream_outputs["scan_units"])
+    scan = footprint_features(units, params)
+    null = footprint_features(units, params, null=True) if units.null_values is not None else None
+    matches = pd.read_parquet(ctx.folder / ctx.upstream_outputs["match"]["network_matches"])
+    matches = matches[["network_unit", "match_class", "scan_unit", "score"]].copy()
+    matches["scan_unit"] = matches["scan_unit"].astype("Int64")
+    network = matches.merge(scan.reset_index().astype({"scan_unit": "Int64"}), on="scan_unit", how="left")
+    folder = ctx.stage_folder("axon_features")
+    scan.reset_index().to_parquet(folder / "scan_features.parquet", index=False)
+    network.to_parquet(folder / "unit_features.parquet", index=False)
+    out = {"scan_features": "axon_features/scan_features.parquet",
+           "unit_features": "axon_features/unit_features.parquet", "version": FOOTPRINT_VERSION,
+           "n_scan_units": int(len(scan)),
+           "n_with_signal": int((scan["AxonSignalElectrodes"] > 0).sum()),
+           "n_with_velocity": int(scan["AxonConductionVelocity"].notna().sum())}
+    if null is not None:
+        null.reset_index().to_parquet(folder / "scan_features_null.parquet", index=False)
+        out["scan_features_null"] = "axon_features/scan_features_null.parquet"
+        out["null_signal_electrodes_median"] = float(null["AxonSignalElectrodes"].median())
+    return out
+
+
+def _scan_params(c, *exclude: str) -> dict[str, Any]:
+    from ..acquisition.scans import axon_tracking_identity
+
+    scan = c["well"].get("scan") or {}
+    return {"scan": {k: scan.get(k) for k in ("path", "stream_id", "identity")},
+            "settings": c["run"].scans.model_dump(mode="json", exclude={"enabled", "pairing", *exclude}),
+            "axon_tracking": axon_tracking_identity()}
+
+
+def _axon_features_params(c) -> dict[str, Any]:
+    from ..axon.footprint import FOOTPRINT_VERSION, FootprintParams
+    from ..axon.tree import tree_params_identity
+
+    params = FootprintParams(**c["run"].scans.footprint)
+    out = {"version": FOOTPRINT_VERSION, "footprint": {k: v for k, v in params.__dict__.items() if k != "tree"}}
+    if params.velocity == "tree":
+        out["tree"] = tree_params_identity(params.tree)
+    return out
+
+
+def scan_stages() -> list[Stage]:
+    """Sorting and unit footprints of the well's axon scan (``WellPlan.scan``)."""
+    extraction = ("qc", "templates", "network_regressors", "network_exclusion_um", "sparse_z",
+                  "sparse_null_share", "ring_um", "keep_grids")
+    return [
+        Stage("scan_sort", "1", stage_scan_sort, (), resources="gpu", env="sorting",
+              params=lambda c: _scan_params(c, *extraction, "match", "footprint"), branch="scan"),
+        Stage("scan_units", "1", stage_scan_units, ("scan_sort", "prepare", "analyze"),
+              params=lambda c: _scan_params(c, "sorter_overrides", "match", "footprint"),
+              branch="scan"),
+        Stage("match", "1", stage_match, ("prepare", "analyze", "scan_units"),
+              params=lambda c: {"match": dict(c["run"].scans.match)}, branch="scan"),
+        Stage("axon_features", "1", stage_axon_features, ("scan_units", "match"),
+              params=_axon_features_params, branch="scan"),
+    ]
+
+
+def get_stages(workflow: str = "raw", scans: bool = False) -> list[Stage]:
+    """Stages of a workflow; ``scans`` adds the axon scan stages (raw workflow only)."""
     if workflow == "raw":
-        return acquisition_stages() + [features_stage()]
+        return acquisition_stages() + [features_stage()] + (scan_stages() if scans else [])
     if workflow == "existing":
         return existing_stages() + [features_stage()]
     raise ValueError(f"Unknown workflow {workflow!r}")
+
+
+def stages_for(well_info: dict[str, Any]) -> list[Stage]:
+    """Stages of one well from its manifest ``well`` info (``WellPlan.info()``)."""
+    return get_stages(well_info.get("workflow", "raw"), scans=bool(well_info.get("scan")))

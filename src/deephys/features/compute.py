@@ -61,12 +61,12 @@ def build_contexts(well_folder: Path, outputs: Mapping[str, Mapping[str, Any]],
     """One context per split piece, for the accepted units of the curation stage."""
     from ..acquisition.analyze import load_templates
     from ..acquisition.curate import load_unit_types
-    from ..acquisition.sort import load_sorting
+    from ..acquisition.merge import load_curated_sorting
     from ..acquisition.split import load_pieces
     from ..pipeline.rng import int_seed
 
     sort_out = outputs["sort"]
-    sorting = load_sorting(well_folder, sort_out)
+    sorting = load_curated_sorting(well_folder, outputs)  # with the curate stage's merges
     fs = float(sorting.get_sampling_frequency())
     types = load_unit_types(well_folder, outputs["curate"])
     accepted = types.loc[types["accepted"].astype(bool), "unit_id"].to_numpy(dtype=np.int64)

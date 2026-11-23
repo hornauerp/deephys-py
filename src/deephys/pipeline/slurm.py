@@ -33,7 +33,8 @@ from ..config.schema import RunConfig, SlurmResources, dump_config, time_to_minu
 from .manifest import Manifest, StageStatus, stage_key
 from .stages import Stage, StageContext
 from .worker import run_in_worker
-from .workflow import STAGE_ORDER, WellPlan, get_stages
+from .stages import forced_stages
+from .workflow import SCAN_STAGE_ORDER, STAGE_ORDER, WellPlan, get_stages, stages_for
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ def run_stage_task(task: StageTask) -> dict[str, str]:
     manifest = Manifest.load(folder)
     config = {"run": RunConfig.model_validate(manifest.config["run"]),
               "well": manifest.config.get("well", {})}
-    stages = get_stages(config["well"].get("workflow", "raw"))
+    stages = stages_for(config["well"])
     stage = next(s for s in stages if s.name == task.stage)
     for dep in stage.depends_on:
         rec = manifest.stages.get(dep)
@@ -168,12 +169,13 @@ def plan_arrays(per_well: Mapping[str, list[str]], force_from: str | None = None
     for well_id, names in per_well.items():
         if names:
             groups.setdefault(tuple(names), []).append(well_id)
-    order = {n: i for i, n in enumerate(STAGE_ORDER)}
+    order = {n: i for i, n in enumerate(STAGE_ORDER + SCAN_STAGE_ORDER)}
+    forced = forced_stages(get_stages("raw", scans=True), force_from)
     plan: list[ArrayPlan] = []
     for names, wells in sorted(groups.items(), key=lambda kv: (order.get(kv[0][0], 99), kv[0])):
         prev: int | None = None
         for name in names:
-            force = force_from is not None and order.get(name, 0) >= order.get(force_from, 0)
+            force = name in forced
             plan.append(ArrayPlan(name, tuple(wells), prev, force))
             prev = len(plan) - 1
     return plan
@@ -328,7 +330,7 @@ class SlurmRunner:
         by_id = {p.well_id: p for p in plans}
         for plan in plans:
             manifest = self._prepare_well(plan, sorter_folders.get(plan.well_id))
-            stages = get_stages(plan.workflow)
+            stages = stages_for(manifest.config["well"])
             stage_objs.update({s.name: s for s in stages})
             cfg = {"run": self.config, "well": manifest.config["well"]}
             scheduled = _scheduled_stages(stages, cfg, manifest, start_from, stop_after)

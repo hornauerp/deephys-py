@@ -16,7 +16,9 @@ import sys
 from pathlib import Path
 
 from .config.schema import PRESETS, dump_config, load_config
-from .pipeline.workflow import STAGE_ORDER
+from .pipeline.workflow import SCAN_STAGE_ORDER, STAGE_ORDER
+
+RUN_STAGES = STAGE_ORDER + SCAN_STAGE_ORDER  # scan stages only with scans.enabled
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -39,9 +41,9 @@ def _parser() -> argparse.ArgumentParser:
                        help="only these wells: stream ids (e.g. well000) or well ids, globs allowed")
         if name == "run":
             r.add_argument("--out", required=True, help="project root for all outputs")
-            r.add_argument("--from", dest="start_from", choices=STAGE_ORDER,
-                           help="rerun this stage and all later ones")
-            r.add_argument("--stop-after", choices=STAGE_ORDER)
+            r.add_argument("--from", dest="start_from", choices=RUN_STAGES,
+                           help="rerun this stage, the later ones and those that depend on it")
+            r.add_argument("--stop-after", choices=RUN_STAGES)
             r.add_argument("--sorter-folder",
                            help="existing Kilosort output to use instead of sorting (one well)")
             r.add_argument("--inline", action="store_true",
@@ -165,8 +167,10 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"No wells match {args.wells}")
     if args.command == "plan":
         for p in plans:
+            scan = "" if p.scan is None else \
+                f"\taxon scan: {Path(p.scan['path']).parent.name} ({p.scan['n_configurations']} configs)"
             print(f"{p.well_id}\t{len(p.inputs)} file(s)\t" +
-                  ", ".join(Path(i['path']).name for i in p.inputs))
+                  ", ".join(Path(i['path']).name for i in p.inputs) + scan)
         return 0
 
     _check_out(Path(args.out), args.raw_path, args.sorter_folder)

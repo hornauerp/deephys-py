@@ -15,6 +15,12 @@ Tables:
 
 ``features`` arguments take column names or feature-family names (e.g. ``"bursts"``), as
 recorded by the features stage.
+
+Wells with an axon scan (``scans.enabled``) add the footprint features of their matched scan
+units to the unit table (family ``axon_footprint``, plus the match columns ``axon_*`` and the
+scan QC columns ``Scan*``, which are not features). ``axon=`` (:meth:`Experiment.select_axon`)
+keeps only units with axon features in every table derived from the experiment; network
+features stay those of all units.
 """
 
 from __future__ import annotations
@@ -30,11 +36,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..axon.footprint import FOOTPRINT_COLUMNS, QC_COLUMNS, SCAN_SOMA_COLUMNS
+
 log = logging.getLogger(__name__)
 
 KEY_COLUMNS = ("recording_id", "well_id", "segment_index", "window_index")
 # unit columns that describe a unit but are not features (kept out of feature matrices)
 NON_FEATURE_COLUMNS = ("x_um", "y_um")
+AXON_MATCH_COLUMNS = {"network_unit": "unit_id", "match_class": "axon_match_class",
+                      "scan_unit": "axon_scan_unit", "score": "axon_match_score"}
+AXON_SUFFIX = "@axon"  # unit summaries of an axon selection
 _META_EXCLUDE = {"analysis_windows", "sort_window", "segments", "extra"}
 
 
@@ -61,11 +72,19 @@ class Experiment:
     # family -> {"unit": [...], "network": [...]}: the columns each feature family wrote
     feature_groups: dict[str, dict[str, list[str]]] = field(default_factory=dict)
     root: Path | None = None  # project folder (set by ``from_project``)
+    # "all" or the axon selection the units were restricted to (select_axon)
+    axon_selection: str | tuple[str, ...] = "all"
+    # per recording: units before / after the axon selection
+    axon_counts: pd.DataFrame | None = None
 
     # ---- construction -------------------------------------------------------------------
     @classmethod
-    def from_project(cls, root: str | Path, wells: Iterable[str] | None = None) -> Experiment:
-        """Collect the features of the wells under ``root/wells`` (all, or ``wells``)."""
+    def from_project(cls, root: str | Path, wells: Iterable[str] | None = None,
+                     axon: str | Sequence[str] = "all", **axon_kwargs) -> Experiment:
+        """Collect the features of the wells under ``root/wells`` (all, or ``wells``).
+
+        ``axon``: unit selection by axon features (:meth:`select_axon`, with ``axon_kwargs``).
+        """
         root = Path(root)
         wanted = set(wells) if wells is not None else None
         unit_frames, rec_frames, meta_cols = [], [], set()
@@ -95,6 +114,11 @@ class Experiment:
                          "chip_id": info.get("chip_id"), "stream_id": info.get("stream_id")}
             net = pd.read_parquet(folder / out["network_file"])
             units = pd.read_parquet(folder / out["units_file"]) if out.get("units_file") else None
+            axon_table = _axon_unit_features(folder, stages.get("axon_features", {}))
+            if axon_table is not None and units is not None and not units.empty:
+                units = units.merge(axon_table, on="unit_id", how="left")
+                g = groups.setdefault("axon_footprint", {"unit": [], "network": []})
+                g["unit"] += [c for c in FOOTPRINT_COLUMNS if c in axon_table.columns and c not in g["unit"]]
             meta_rows = []
             for seg in sorted(net["segment_index"].unique()):
                 entry = seg_meta[seg] if seg < len(seg_meta) else (seg_meta[0] if len(seg_meta) == 1 else {})
@@ -122,8 +146,68 @@ class Experiment:
         recs = pd.concat(rec_frames, ignore_index=True) if rec_frames else pd.DataFrame()
         meta_cols = sorted(meta_cols | {"session", "chip_id", "stream_id"})
         units, recs = _numeric_metadata(units, meta_cols), _numeric_metadata(recs, meta_cols)
-        return cls(_order(units, meta_cols, unit=True), _order(recs, meta_cols, unit=False), meta_cols,
-                   groups, root)
+        exp = cls(_order(units, meta_cols, unit=True), _order(recs, meta_cols, unit=False), meta_cols,
+                  groups, root)
+        return exp if axon == "all" and not axon_kwargs else exp.select_axon(axon, **axon_kwargs)
+
+    # ---- unit selection by axon features --------------------------------------------------
+    def _axon_feature_columns(self) -> list[str]:
+        return list(self.feature_groups.get("axon_footprint", {}).get("unit", []))
+
+    def select_axon(self, axon: str | Sequence[str] = "with_axon", min_units: int = 10,
+                    min_soma_snr: float = 5.0, max_below_budget: float = 0.5) -> Experiment:
+        """Experiment whose unit table keeps only units with axon features.
+
+        ``axon``: ``"all"`` (no selection), ``"with_axon"`` (match class ``template`` and a
+        footprint that passes the QC: scan soma SNR at least ``min_soma_snr`` and at most
+        ``max_below_budget`` of its electrodes below the spike budget), ``"confirmed"``
+        (spike-level confirmed matches; not available yet) or a list of match classes (no QC).
+        Recordings with fewer than ``min_units`` selected units are dropped with a warning, from
+        the unit and the recording table, so that every output uses the same units. Network
+        features are those of all units of a recording. Returns a **new** Experiment, whose
+        recording-level unit summaries are named ``<feature>_<stat>@axon``; ``axon_counts``
+        lists the units per recording before and after the selection.
+        """
+        if isinstance(axon, str) and axon == "all":
+            return Experiment(self.units.copy(), self.recordings.copy(), list(self.metadata_columns),
+                              dict(self.feature_groups), self.root, self.axon_selection,
+                              self.axon_counts)
+        if self.axon_selection != "all":
+            raise ValueError(f"Units are already selected by axon={self.axon_selection!r}")
+        if isinstance(axon, str) and axon == "confirmed":
+            raise ValueError("axon='confirmed' needs spike-level confirmation of the matches, which is "
+                             "not implemented yet; use 'with_axon' or a list of match classes")
+        if "axon_match_class" not in self.units.columns:
+            raise ValueError("No axon features in this experiment (run the scan stages first)")
+        cls = self.units["axon_match_class"]
+        if isinstance(axon, str):
+            if axon != "with_axon":
+                raise ValueError(f"Unknown axon selection {axon!r}")
+            u = self.units
+            keep = (cls == "template") & u["AxonSignalElectrodes"].notna()
+            keep &= u["ScanSomaSNR"].fillna(-np.inf) >= min_soma_snr
+            if "ScanBelowBudgetShare" in u.columns:
+                keep &= ~(u["ScanBelowBudgetShare"] > max_below_budget)
+            label: str | tuple[str, ...] = axon
+        else:
+            label = tuple(axon)
+            keep = cls.isin(label)
+        keep = keep.fillna(False).astype(bool)
+        n_all = self.units.groupby("recording_id").size()
+        n_sel = self.units[keep].groupby("recording_id").size().reindex(n_all.index, fill_value=0)
+        counts = pd.DataFrame({"n_units": n_all, "n_selected": n_sel}).rename_axis("recording_id")
+        counts = (counts.reindex(self.recordings["recording_id"]).fillna(0).astype(int)
+                  .reset_index())
+        few = counts.loc[counts["n_selected"] < min_units, "recording_id"]
+        if len(few):
+            log.warning("%d of %d recordings have fewer than %d units with axon features and are "
+                        "dropped: %s", len(few), len(counts), min_units,
+                        ", ".join(map(str, few[:5])) + (" ..." if len(few) > 5 else ""))
+        units = self.units[keep & ~self.units["recording_id"].isin(few)]
+        recs = self.recordings[~self.recordings["recording_id"].isin(few)]
+        return Experiment(units.reset_index(drop=True), recs.reset_index(drop=True),
+                          list(self.metadata_columns), dict(self.feature_groups), self.root,
+                          axon_selection=label, axon_counts=counts)
 
     def add_celltype_features(self, celltype, root: str | Path | None = None, **kwargs) -> Experiment:
         """Experiment with the E / I stratified features added (MATLAB ``computeCellTypeFeatures``).
@@ -166,10 +250,18 @@ class Experiment:
                           list(self.metadata_columns), groups, self.root)
 
     # ---- views --------------------------------------------------------------------------
+    def _skipped_axon_columns(self) -> set[str]:
+        """Axon columns that are not features: match and scan QC columns, and the footprint
+        features themselves without an axon selection (most units have none)."""
+        skip = (set(AXON_MATCH_COLUMNS.values()) - {"unit_id"}) | set(QC_COLUMNS) | set(SCAN_SOMA_COLUMNS)
+        if self.axon_selection == "all":
+            skip |= set(self._axon_feature_columns())
+        return skip
+
     def feature_columns(self, level: str = "recording") -> list[str]:
         table = self.recordings if level == "recording" else self.units
         skip = (set(KEY_COLUMNS) | set(self.metadata_columns) | set(NON_FEATURE_COLUMNS)
-                | {"unit_id", "duration_s"})
+                | {"unit_id", "duration_s"} | self._skipped_axon_columns())
         return [c for c in table.columns if c not in skip and pd.api.types.is_numeric_dtype(table[c])]
 
     def recording_table(self, unit_summary: Sequence[str] = (),
@@ -180,11 +272,12 @@ class Experiment:
             return recs
         cols = list(unit_features) if unit_features is not None else self.feature_columns("unit")
         g = self.units.groupby("recording_id")[cols]
+        suffix = "" if self.axon_selection == "all" else AXON_SUFFIX
         for stat in unit_summary:
             if stat not in ("median", "mean", "std"):
                 raise ValueError(f"Unknown unit summary {stat!r}")
             s = getattr(g, stat)()
-            s.columns = [f"{c}_{stat}" for c in s.columns]
+            s.columns = [f"{c}_{stat}{suffix}" for c in s.columns]
             recs = recs.merge(s, left_on="recording_id", right_index=True, how="left")
         n = self.units.groupby("recording_id").size().rename("n_units")
         return recs.merge(n, left_on="recording_id", right_index=True, how="left")
@@ -283,7 +376,7 @@ class Experiment:
 
     def _default_columns(self, table: pd.DataFrame, label: str | None) -> list[str]:
         skip = set(KEY_COLUMNS) | set(self.metadata_columns) | set(NON_FEATURE_COLUMNS) | {
-            "unit_id", "duration_s", "n_units", "NumUnitClusters"}
+            "unit_id", "duration_s", "n_units", "NumUnitClusters"} | self._skipped_axon_columns()
         return [c for c in table.columns
                 if c not in skip and pd.api.types.is_numeric_dtype(table[c]) and c != label]
 
@@ -308,7 +401,8 @@ class Experiment:
                     found = list(g["network"])
                     if available is not None:
                         found += [c for c in table.columns if any(
-                            c.startswith(u + "_") and (c[len(u) + 1:] in ("median", "mean", "std")
+                            c.startswith(u + "_") and (c[len(u) + 1:].removesuffix(AXON_SUFFIX)
+                                                       in ("median", "mean", "std")
                                                        or re.fullmatch(r"C\d+", c[len(u) + 1:]))
                             for u in g["unit"])]
                 if available is not None:
@@ -562,6 +656,15 @@ class Experiment:
                                     cv_level, query, features, unit_summary, clustered_units,
                                     unit_features, grouping, culture_normalization,
                                     grouping_tolerance, **model_kwargs)
+
+
+def _axon_unit_features(folder: Path, stage: dict[str, Any]) -> pd.DataFrame | None:
+    """Footprint features of the matched scan units, one row per network unit (``unit_id``)."""
+    out = stage.get("outputs") or {}
+    if stage.get("status") != "done" or not out.get("unit_features"):
+        return None
+    table = pd.read_parquet(folder / out["unit_features"]).rename(columns=AXON_MATCH_COLUMNS)
+    return table.drop_duplicates("unit_id")
 
 
 def _numeric_metadata(df: pd.DataFrame, meta_cols: list[str]) -> pd.DataFrame:

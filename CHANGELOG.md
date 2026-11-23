@@ -7,6 +7,20 @@ existing projects recompute only what changed (`docs/decisions.md`).
 ## Unreleased
 
 ### Changed
+- Curation merges the accepted units by default (`curation.merge`, `deephys.acquisition.merge`):
+  oversplit units are joined (SpikeInterface `compute_merge_unit_groups`, preset
+  `similarity_correlograms`; spikes of a merged unit within 0.4 ms count once, so a merged
+  duplicate pair does not carry its shared spikes twice) and units sharing at least 60 % of
+  their spikes with another are removed (`remove_redundant_units`, comparing pairs from 5 %
+  shared spikes, so that small copies inside large units are found). Before that, a unit's
+  spikes within 0.3 ms after its previous spike (double detections) are dropped
+  (`curation.duplicate_censor_ms`), also with merging switched off. `duplicate_threshold: 0.8`
+  removes duplicates more conservatively (e.g. when only few units are present to begin with).
+  A merged unit keeps the id of its member with the most spikes; `unit_types.tsv` gains `merged_into` and `redundant`, and `accepted` marks the units
+  that remain. Analyze, split and features read the sorting with these merges applied. Curate
+  stage version 4 and split version 2: existing projects are curated again. Imported sortings
+  are not merged. Duplicates of a unit made two units look alike that are one neuron, and they
+  raise the null of the axon-scan matching.
 - Curation: the Bombcell thresholds for MEA cultures (Table S1 of the 2026 cell-type paper,
   with duplicate-spike removal) are the default (`curation.bombcell_params: mea`); the
   preset `bombcell_defaults` restores Bombcell's own thresholds, and `mea_bombcell` now equals
@@ -30,6 +44,35 @@ existing projects recompute only what changed (`docs/decisions.md`).
   its intermediate results to them (the raw waveforms of every unit), so manifests grew to
   hundreds of MB and were rewritten at every stage. The parameters are now recorded before
   the run. Existing manifests shrink when the curate stage next runs.
+
+### Axon scans (`axon` extra, `scans.enabled`)
+
+- Network wells pair with the axon scan of the same chip and well recorded within
+  `scans.max_gap_h` (default 24 h); `scans.search_path` looks for scans outside the raw path.
+  `deephys plan` lists the paired scan.
+- New stages `scan_sort` (Kilosort 4 on the scan's fixed electrodes, GPU), `scan_units`
+  (unit QC and sparse footprints with null footprints, axon_tracking's `ScanUnits` format; the
+  network units serve as extra regressors) and `match` (network unit ↔ scan unit by template,
+  with a per-well null from neighbouring units; match classes `template`, `ambiguous`,
+  `unmatched`, `off_fixed`).
+- Stage `axon_features`: footprint features of the scan units (`deephys.axon.footprint`,
+  family `axon_footprint`), joined to the matched network units. Signal electrodes need a trough
+  above a per-unit threshold calibrated on the unit's null footprint (`threshold="null"`) and
+  a spike budget; the features are a first version, not yet validated on real data.
+  Conduction velocity can be measured along the axon that axon_tracking reconstructs
+  (`scans.footprint.velocity: tree`, off by default while the reconstruction method is
+  provisional; `deephys.axon.tree`; columns `AxonTreeCable`, `AxonConductionDelay`, `AxonSlowness`,
+  `AxonConductionVelocity`, with QC columns `ScanTreeResidualSD` and `ScanTipCensoredShare`),
+  only for trees of at least 0.5 mm with a latency span of at least 1 ms. A fit of distance
+  against latency over all signal electrodes (the first version) had no slope on real scans,
+  where most signal electrodes lie off the axon.
+- `Experiment` reads the axon features into the unit table; `axon="with_axon"` (or
+  `select_axon`) keeps only units with axon features in all derived tables, with unit
+  summaries named `<feature>_<stat>@axon` and the units kept per recording in `axon_counts`.
+- Stages belong to a branch: `--from <stage>` forces the later stages of its own branch and
+  the stages that depend on it, so `--from features` no longer reruns the scan stages.
+- `plan_wells` warns when files concatenated into one well share less than half of their
+  electrodes (e.g. a sparse and a dense configuration).
 
 ## 0.1.0 — 2026-11-10
 
