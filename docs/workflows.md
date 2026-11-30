@@ -154,6 +154,31 @@ result = run_celltype(inputs, candidate_cultures=[...])   # cultures whose units
 result.units[["label", "p_inhibitory", "seed", "label_composition"]]
 ```
 
+Without a drug response, metadata labels seed the graph instead: pure excitatory and pure
+inhibitory cultures named in a metadata column, or a per-unit table (e.g. from
+optotagging). Labelled cultures must not be z-scored on their own, so assemble with
+`norm_column=None` or a grouping that mixes them with other cultures:
+
+```python
+inputs = assemble_inputs("<project>", label_column="cell_type",
+                         label_values={"pure E": "E", "pure I": "I"}, norm_column=None)
+result = run_celltype(inputs)          # source "metadata"; "both" when doses are given too
+result.label_check                     # leave-one-culture-out agreement per labelled culture
+inputs.notes                           # metadata columns that separate labelled cultures
+```
+
+Values that already name a type ("E", "I", "excitatory", "inhibitory", 1, 2) need no
+`label_values`; other values (e.g. "mixed") leave a culture to be labelled. `unit_labels`
+(a Series keyed `"well:unit"`, or a table with `well_id`, `unit_id`, `label`) labels single
+units and overrides the column. At least `CellTypeParams.min_label_units` (20) labelled
+units of each class from `min_label_cultures` (2) cultures are needed. The composition
+estimate uses every labelled unit, as in the paper's pure-culture training set; with
+both sources it keeps the responders' seed-based estimate. `label_check` trains on the
+other cultures' labelled units and reports how many of a held-out culture's units the
+graph reaches and how many it labels correctly; a low agreement points to a culture
+effect (plate, batch, DIV) rather than a cell-type effect, which `inputs.notes` may
+explain.
+
 Cell-type-stratified recording features (MATLAB `computeCellTypeFeatures`) join the
 phenotyping tables as feature groups:
 

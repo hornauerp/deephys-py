@@ -175,8 +175,10 @@ def classify_external_units(result, X_external, *, method: str = "knn", k: int |
         p_train = result.units["p_inhibitory"].to_numpy(float)[keep]
         out = classify_external_knn(X[keep], p_train, Xe[ok], k=k, cutoff=cutoff, min_dbic=min_dbic)
     else:
+        # Training units: response seeds and, with metadata labels, the labelled units
         role = result.units["seed"].to_numpy()
-        y = np.where(role == "inhibitory_seed", 2.0, np.where(role == "excitatory_seed", 1.0, np.nan))
+        y = np.where(np.isin(role, ["inhibitory_seed", "inhibitory_label"]), 2.0,
+                     np.where(np.isin(role, ["excitatory_seed", "excitatory_label"]), 1.0, np.nan))
         out = classify_external(X[keep], y[keep], Xe[ok], lambda Z: knn_graph(Z, k), cutoff=cutoff,
                                 min_dbic=min_dbic)
     n = Xe.shape[0]

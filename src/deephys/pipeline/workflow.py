@@ -434,7 +434,13 @@ def plan_existing(path: str | Path, config: RunConfig,
                 seen.append((str(sp), stream, None))
                 entry = {**base, "folder": sp.name}
                 if m is not None:
-                    entry.update(json.loads(m.model_dump_json(exclude_none=True)))
+                    seg = json.loads(m.model_dump_json(exclude_none=True))
+                    # The segment's extra columns add to the sorting's; an empty dict must not
+                    # replace them.
+                    extra = {**(base.get("extra") or {}), **(seg.pop("extra", None) or {})}
+                    entry.update(seg)
+                    if extra:
+                        entry["extra"] = extra
                     if m.analysis_windows:
                         windows[i] = [tuple(w) for w in m.analysis_windows]
                 seg_meta.append(entry)

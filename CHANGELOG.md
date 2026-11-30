@@ -4,6 +4,21 @@ All notable changes to deephys. Versions follow [Semantic Versioning](https://se
 changes that alter results also bump the affected stage or feature-family version, so
 existing projects recompute only what changed (`docs/decisions.md`).
 
+## Unreleased
+
+### Added
+- Cell types from metadata labels: `assemble_inputs` takes `label_column` / `label_values`
+  (pure E and pure I cultures) or `unit_labels` (single units), and the dose column becomes
+  optional. `run_celltype(source=...)` seeds the graph from the drug response, the labels or
+  both, checks that each class has enough units and cultures, refuses normalisation groups
+  that hold only one labelled class, and reports a leave-one-culture-out check
+  (`CellTypeResult.label_check`). Metadata columns that separate labelled from other
+  cultures are noted in `CellTypeInputs.notes`.
+
+### Fixed
+- Imported sortings with segment folders kept only the segment rows' extra metadata
+  columns; an empty segment lookup dropped the sorting's own (e.g. a culture's cell type).
+
 ## 0.2.0 — 2026-12-02
 
 Projects from 0.1.0 are sorted and curated again (sort stage version 3, curate 4, split 2),
