@@ -138,25 +138,71 @@ def _unit_label_series(unit_labels, label_values: dict | None) -> pd.Series:
     return map_labels(t["label"].to_numpy(), label_values).set_axis(keys.to_numpy())
 
 
-def label_confounds(cultures: pd.DataFrame, labelled: pd.Series) -> list[str]:
-    """Metadata columns in which the labelled cultures never share a value with the others.
+def label_confounds(cultures: pd.DataFrame, labelled: pd.Series,
+                    label_value: pd.Series | None = None) -> list[str]:
+    """Metadata columns that a classifier could learn instead of, or together with, the cell type.
 
-    ``cultures``: one row per culture (index), metadata columns; ``labelled``: bool per culture.
-    A classifier trained on the labelled cultures would learn such a difference (age, plate,
-    protocol) together with the cell type.
+    ``cultures``: one row per culture (index), metadata columns. ``labelled``: per culture
+    either a bool (labelled or not) or its class (``"excitatory"``, ``"inhibitory"``,
+    ``"mixed"``; missing: not labelled). ``label_value``: the raw label column per culture;
+    columns that only restate it (one value per label value and back, e.g. a fraction of E
+    neurons next to "pure E") are skipped, as are columns with a different value for every
+    culture (identifiers, which no other culture can share).
+
+    Two checks, per column:
+
+    - the excitatory- and the inhibitory-labelled cultures never share a value (both classes
+      from at least two cultures): the classifier can separate the labels by that column
+      (plate, batch, age) instead of by the cell type;
+    - the labelled cultures never share a value with the others: the labels of the other
+      cultures extrapolate across that difference.
     """
     notes = []
-    lab = labelled.reindex(cultures.index).fillna(False).astype(bool)
-    if lab.all() or not lab.any():
-        return notes
+    lab = labelled.reindex(cultures.index)
+    if lab.dropna().map(lambda v: isinstance(v, (bool, np.bool_))).all():
+        has = lab.fillna(False).astype(bool)
+        cls = pd.Series(np.nan, index=cultures.index, dtype=object)
+    else:
+        has, cls = lab.notna(), lab
+    restates = set()
+    if label_value is not None:
+        lv = label_value.reindex(cultures.index).astype(str)
+        for col in cultures.columns:
+            v = cultures[col]
+            ok = v.notna()
+            if ok.any() and (v[ok].astype(str).groupby(lv[ok]).nunique() == 1).all() and                     (lv[ok].groupby(v[ok].astype(str)).nunique() == 1).all():
+                restates.add(col)
+
+    def values(mask, col):
+        return {str(v) for v in cultures.loc[mask, col].dropna()}
+
+    e, i = cls == "excitatory", cls == "inhibitory"
     for col in cultures.columns:
-        a = {str(v) for v in cultures.loc[lab, col].dropna()}
-        b = {str(v) for v in cultures.loc[~lab, col].dropna()}
+        present = cultures[col].dropna()
+        if col in restates or (len(present) > 2 and present.astype(str).nunique() == len(present)):
+            continue
+        ve, vi = values(e, col), values(i, col)
+        if e.sum() >= 2 and i.sum() >= 2 and ve and vi and ve.isdisjoint(vi):
+            notes.append(f"the excitatory- and inhibitory-labelled cultures differ in {col!r} "
+                         f"({', '.join(sorted(ve)[:3])} vs {', '.join(sorted(vi)[:3])}); the classifier "
+                         "may separate the labels by that difference instead of by the cell type")
+            continue
+        if has.all() or not has.any():
+            continue
+        a, b = values(has, col), values(~has, col)
         if a and b and a.isdisjoint(b):
             notes.append(f"the labelled cultures differ from the others in {col!r} "
                          f"({', '.join(sorted(a)[:3])} vs {', '.join(sorted(b)[:3])}); the classifier may "
                          "learn that difference together with the cell type")
     return notes
+
+
+def _culture_class(labels: pd.Series):
+    """Class of a culture's labelled units: "excitatory", "inhibitory", "mixed" or NaN."""
+    kinds = set(labels.dropna())
+    if not kinds:
+        return np.nan
+    return "excitatory" if kinds == {1.0} else "inhibitory" if kinds == {2.0} else "mixed"
 
 
 # ---- inputs from a project -----------------------------------------------------------------
@@ -344,8 +390,9 @@ def assemble_inputs(root: str | Path, dose_column: str | None = None, *,
         skip = {label_column, "culture"} | set(identity_keys)
         cult_meta = base_rows.drop_duplicates("culture").set_index("culture")[
             [c for c in meta_cols if c not in skip]]
-        labelled = labels.notna().groupby(unit_table["culture"]).any()
-        notes = label_confounds(cult_meta.dropna(axis=1, how="all"), labelled)
+        classes = labels.groupby(unit_table["culture"]).agg(_culture_class)
+        value = unit_table["label_value"].groupby(unit_table["culture"]).first()             if label_column is not None else None
+        notes = label_confounds(cult_meta.dropna(axis=1, how="all"), classes, value)
         for n in notes:
             log.warning("metadata labels: %s", n)
 

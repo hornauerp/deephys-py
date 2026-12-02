@@ -175,6 +175,22 @@ def test_label_confounds():
     assert label_confounds(cultures, pd.Series({"PE0": True, "PI0": True, "C0": True, "C1": True})) == []
 
 
+def test_label_confounds_between_the_labelled_classes():
+    """Pure E on one plate, pure I on another, mixed cultures on both: the plate separates the
+    labels although the labelled cultures share both plates with the others."""
+    idx = ["E0", "E1", "I0", "I1", "M0", "M1"]
+    cultures = pd.DataFrame({"plate": ["A", "A", "B", "B", "A", "B"],
+                             "frac_e": [1.0, 1.0, 0.0, 0.0, 0.5, 0.5],
+                             "session": ["s0", "s1", "s2", "s3", "s4", "s5"],
+                             "div": [69] * 6}, index=idx)
+    classes = pd.Series(["excitatory"] * 2 + ["inhibitory"] * 2 + [np.nan] * 2, index=idx, dtype=object)
+    value = pd.Series(["100:0"] * 2 + ["0:100"] * 2 + ["50:50"] * 2, index=idx)
+    notes = label_confounds(cultures, classes, value)
+    assert len(notes) == 1 and "'plate'" in notes[0] and "excitatory- and inhibitory" in notes[0]
+    # without the label column, frac_e is reported as well (it separates E from I too)
+    assert {n.split("'")[1] for n in label_confounds(cultures, classes)} == {"plate", "frac_e"}
+
+
 def test_external_propagation_uses_labelled_units(metadata_result):
     from deephys.celltype.external import classify_external_units
 

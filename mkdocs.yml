@@ -37,6 +37,7 @@ nav:
       - tutorials/04_cell_types.ipynb
       - tutorials/05_ei_analysis.ipynb
       - tutorials/06_transfer.ipynb
+  - Example metadata: examples/README.md
   - Cluster: cluster.md
   - Decisions: decisions.md
   - API:

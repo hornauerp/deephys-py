@@ -13,7 +13,15 @@ existing projects recompute only what changed (`docs/decisions.md`).
   both, checks that each class has enough units and cultures, refuses normalisation groups
   that hold only one labelled class, and reports a leave-one-culture-out check
   (`CellTypeResult.label_check`). Metadata columns that separate labelled from other
-  cultures are noted in `CellTypeInputs.notes`.
+  cultures are noted in `CellTypeInputs.notes`: columns in which the E- and the I-labelled
+  cultures never share a value (e.g. all pure E cultures on one plate and all pure I cultures
+  on another), and columns in which the labelled cultures differ from all others; columns
+  that restate the label and identifiers with one value per culture are not reported.
+- Tutorial 4 covers both sources of ground truth (`LABEL_SOURCE`: drug response, metadata
+  labels or both), with the confound notes and the leave-one-culture-out check, and identifies
+  cultures by chip, stream and plating date (multi-well plates).
+- Example metadata tables for common designs in `docs/examples` (raw runs, imports, drug
+  doses, cell-type labels), with a guide to the columns and how rows find recordings.
 
 ### Fixed
 - Imported sortings with segment folders kept only the segment rows' extra metadata

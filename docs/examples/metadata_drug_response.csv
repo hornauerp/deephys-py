@@ -1,0 +1,17 @@
+chip_id,well,file,plating_date,group,condition,dose,segment_label
+20001,,,2025-03-04,treated,hM4Di,,
+20002,,,2025-03-04,treated,hM4Di,,
+20003,,,2025-03-04,control,mCherry,,
+20004,,,2025-03-04,control,mCherry,,
+,,*/20001/*/000030/data.raw.h5,,,,0,baseline
+,,*/20001/*/000031/data.raw.h5,,,,1,dose 1
+,,*/20001/*/000032/data.raw.h5,,,,10,dose 10
+,,*/20002/*/000040/data.raw.h5,,,,0,baseline
+,,*/20002/*/000041/data.raw.h5,,,,1,dose 1
+,,*/20002/*/000042/data.raw.h5,,,,10,dose 10
+,,*/20003/*/000050/data.raw.h5,,,,0,baseline
+,,*/20003/*/000051/data.raw.h5,,,,1,dose 1
+,,*/20003/*/000052/data.raw.h5,,,,10,dose 10
+,,*/20004/*/000060/data.raw.h5,,,,0,baseline
+,,*/20004/*/000061/data.raw.h5,,,,1,dose 1
+,,*/20004/*/000062/data.raw.h5,,,,10,dose 10

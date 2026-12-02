@@ -1,0 +1,4 @@
+file,well,plating_date,condition,div,segments,analysis_windows
+plateA/well000/sorter_output,well000,2025-03-04,WT,14,0-600;600-1200,
+plateA/well001/sorter_output,well001,2025-03-04,KO,14,0-600;600-1200,
+plateA/well001/sorter_output/segment_1,,,,,,0-300;300-600

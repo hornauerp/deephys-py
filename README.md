@@ -79,7 +79,9 @@ FDR/Holm corrections and linear mixed models with Satterthwaite degrees of freed
 
 Metadata (CSV or YAML) rows match recordings by `file` or by `chip_id` (+ `well`) and may set
 `plating_date`, `condition`, `treatment`, `segment_label`, `sort_window` (`60-660`, seconds),
-`analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`.
+`analysis_windows` (`0-300;600-900`), `experiment` (grouping override) and `order`. Example
+tables for common designs (raw runs, imports, drug doses, cell-type labels) are in
+[`docs/examples`](docs/examples/README.md).
 
 ## Workflows
 

@@ -38,5 +38,6 @@ reruns skip stages whose inputs, parameters and versions are unchanged.
 
 - [Workflows](workflows.md): the analyses of the MATLAB tutorials in deephys.
 - [Tutorials](tutorials/index.md): notebooks from a raw recording to results.
+- [Example metadata](examples/README.md): metadata tables for common experimental designs.
 - [Decisions](decisions.md): defaults, their reasons and the differences from MATLAB DeePhys.
 - [API reference](api/config.md).

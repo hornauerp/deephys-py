@@ -1,0 +1,7 @@
+chip_id,well,file,plating_date,condition,treatment,segment_label,sort_window,analysis_windows,experiment,order
+10001,,,2025-03-04,WT,,,,,,
+10001,well001,,,KO,,,,,,
+10001,well001,*/000012/data.raw.h5,,,vehicle,baseline,0-600,0-300;300-600,,1
+10001,well001,*/000013/data.raw.h5,,,drug,post,60-660,,,2
+10002,,,2025-03-04,KO,,,,,,
+10002,well000,*/000020/data.raw.h5,,,,,,,10002_sparse,
