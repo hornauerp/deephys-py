@@ -27,7 +27,7 @@ from ..config.schema import RunConfig, dump_config
 from .manifest import Manifest
 from .stages import Stage, StageContext, run_well
 from .worker import run_in_worker
-from .workflow import WellPlan, stages_for
+from .workflow import WellPlan, get_stages
 
 log = logging.getLogger(__name__)
 
@@ -135,10 +135,7 @@ class LocalRunner:
             info["sorter_folder"] = str(Path(sorter_folder).absolute())
         manifest.config = {"run": dump_config(self.config), "well": info}
         manifest.save(folder)
-        stages = [self._wrap(s) for s in stages_for(info)]
-        if start_from is not None and start_from not in {s.name for s in stages}:
-            log.info("%s: no %s stage (no paired axon scan), nothing forced", plan.well_id, start_from)
-            start_from = None
+        stages = [self._wrap(s) for s in get_stages(plan.workflow)]
         manifest = run_well(plan.well_id, folder, stages, {"run": self.config, "well": info},
                             manifest=manifest, start_from=start_from, stop_after=stop_after)
         self._register(manifest, folder, plan)

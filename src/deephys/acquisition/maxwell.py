@@ -291,25 +291,6 @@ def session_of(path: str | Path, session_level: str = "date_folder") -> str:
     return str(parent)
 
 
-def is_axon_scan(path: str | Path, stream_id: str) -> bool:
-    """Whether a scan well is an axon scan: its configurations store spike-triggered snippets
-    (positive ``trigger_pre`` / ``trigger_post`` in ``groups/routed``). Activity scans and
-    network recordings record continuously."""
-    with h5py.File(path, "r") as h5:
-        if "wells" not in h5 or stream_id not in h5["wells"]:
-            return False
-        well = h5["wells"][stream_id]
-        if len(well.keys()) < 2:
-            return False
-        for rec_name in well.keys():
-            routed = well[rec_name].get("groups/routed")
-            if routed is None or "trigger_pre" not in routed or "trigger_post" not in routed:
-                continue
-            if int(routed["trigger_pre"][0]) > 0 and int(routed["trigger_post"][0]) > 0:
-                return True
-    return False
-
-
 def electrode_ids_of(path: str | Path, stream_id: str, rec_name: str | None = None) -> np.ndarray | None:
     """Electrode IDs recorded in one recording of a well (``None`` for the legacy layout)."""
     if detect_layout(path) == "legacy":
@@ -319,68 +300,6 @@ def electrode_ids_of(path: str | Path, stream_id: str, rec_name: str | None = No
         rec = well[rec_name or next(iter(well.keys()))]
         mapping = rec["settings"]["mapping"][()]
     return np.unique(np.asarray(mapping["electrode"])[np.asarray(mapping["channel"]) >= 0])
-
-
-@dataclass(frozen=True)
-class AxonScan:
-    """One well of an axon scan file."""
-
-    path: Path
-    stream_id: str
-    n_configurations: int
-    start_time: str | None
-    chip_id: str | None
-    session: str
-
-
-def find_axon_scans(
-    files: Iterable[RawFile], session_level: str = "date_folder"
-) -> dict[tuple[str | None, str], list[AxonScan]]:
-    """Axon scan wells by (chip, stream id); the chip identity is the chip ID, else the
-    wellplate ID, as for network wells. Files listed twice are counted once."""
-    found: dict[tuple[str | None, str], list[AxonScan]] = {}
-    seen: set[tuple[str, str]] = set()
-    for raw in files:
-        for well in raw.wells:
-            ident = (str(Path(raw.path).resolve()), well.stream_id)
-            if well.kind != "scan" or ident in seen or not is_axon_scan(raw.path, well.stream_id):
-                continue
-            seen.add(ident)
-            meta = read_h5_metadata(raw.path, well.stream_id, well.rec_names[0])
-            chip = meta["chip_id"] or meta["wellplate_id"]
-            found.setdefault((chip, well.stream_id), []).append(
-                AxonScan(raw.path, well.stream_id, len(well.rec_names), meta["start_time"], chip,
-                         session_of(raw.path, session_level)))
-    return found
-
-
-def choose_axon_scan(candidates: list[AxonScan], network_start: str | None,
-                     pairing: str = "closest", max_gap_h: float | None = None) -> AxonScan | None:
-    """The axon scan to pair with a network recording that started at ``network_start``.
-
-    ``"closest"``: smallest time difference; ``"after"``: the first scan after the network
-    recording, else the closest. Scans more than ``max_gap_h`` hours away are not paired.
-    Without start times, the only candidate (or ``None`` if there are several)."""
-    if not candidates:
-        return None
-    if pairing not in ("closest", "after"):
-        raise ValueError("pairing must be 'closest' or 'after'")
-    if network_start is None or any(c.start_time is None for c in candidates):
-        if len(candidates) == 1:
-            return candidates[0]
-        logger.warning("%d axon scans and no start times to choose from: none paired", len(candidates))
-        return None
-    t0 = datetime.fromisoformat(network_start)
-    deltas = [(datetime.fromisoformat(c.start_time) - t0).total_seconds() for c in candidates]
-    if max_gap_h is not None:
-        keep = [i for i, d in enumerate(deltas) if abs(d) <= max_gap_h * 3600]
-        candidates, deltas = [candidates[i] for i in keep], [deltas[i] for i in keep]
-        if not candidates:
-            return None
-    if pairing == "after" and any(d >= 0 for d in deltas):
-        return min((c for c, d in zip(candidates, deltas) if d >= 0),
-                   key=lambda c: datetime.fromisoformat(c.start_time))
-    return candidates[int(np.argmin(np.abs(deltas)))]
 
 
 def group_sessions(files: Iterable[RawFile], session_level: str = "date_folder") -> list[Experiment]:
