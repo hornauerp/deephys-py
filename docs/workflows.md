@@ -41,6 +41,62 @@ Keep different electrode layouts of one session (e.g. a sparse and a dense netwo
 configuration) as separate wells with the metadata `experiment` column; `deephys plan`
 warns when files of one well share few electrodes.
 
+### Tracking units across sessions (experimental)
+
+With
+
+```yaml
+tracking:
+  enabled: true
+```
+
+analyze also writes the dense templates of the first and the second half of each well's
+recording (`analyze/templates_halves.npz`, all channels, µV, from the merged and
+deduplicated accepted units; switching tracking on therefore reruns analyze, which reads the
+raw data), and at the end of `deephys run` the `track` step follows the same neurons across
+the wells of a chip and well by template matching. `deephys track <project>` runs it on its
+own, e.g. after adding a session; `deephys track <project> --plan` and `deephys plan` (with
+`tracking.enabled`) list the track groups, their sessions in recording order, the gaps
+between them and the electrodes each pair of sessions shares.
+
+- **Groups:** all wells with the same chip (chip ID, else wellplate ID) and stream, in
+  recording-time order. The metadata column `track_group` overrides this (wells with the same
+  value form a group). Different electrode layouts of one day are separate wells (metadata
+  `experiment`) and then members of the same group. Imported sortings are not tracked: they
+  have no raw data for the half-recording templates.
+- **Pairs:** every pair of sessions of a group (`tracking.pairs: adjacent` and
+  `tracking.max_gap_days` limit them), on the electrodes the two share. Units whose soma
+  (largest peak-to-peak electrode) is not on them are left out and reported
+  (`on_common_set`); units need `tracking.min_spikes_per_half` (20) spikes in each half.
+- **Matching** (`deephys.tracking.template`): candidates are units whose somata are at most
+  35 µm apart; their score is the cosine similarity of the two templates on the shared
+  electrodes within 100 µm of the soma, at the best lag. The threshold is the larger of 0.6
+  and the 95th percentile of the scores between *different* units with nearby somata within
+  one session, so it adapts to the layout and the culture without labels. Accepted pairs
+  (soma amplitudes within a factor of 2) are assigned one-to-one, and across the sessions of a
+  group joined into tracks in order of decreasing score, never two units of one session in a
+  track. `tracking.template` overrides these settings (`deephys.tracking.match.MatchParams`).
+- **Density guard:** matching is validated on dense electrode layouts only. A pair whose
+  units have a median of fewer than `tracking.min_shared_electrodes` (15) shared electrodes
+  within 150 µm of their soma is refused (`density_action: flag` runs and marks it instead).
+
+Outputs in `<project>/tracks/<group>/`: `tracks.parquet` (one row per unit and session:
+`track_id`, session, start time, DIV, `n_sessions` of the track, `on_common_set`,
+`halves_ok`), `matches.parquet` (candidate pairs with `template_score`, `template_match` and
+`same_track`) and `summary.json` (per pair: units compared, matches, matched fraction,
+threshold, electrode overlap and density). A group reruns when a member's analyze stage or the
+tracking settings change.
+
+```python
+exp = Experiment.from_project("<project>", tracks=True)   # unit table + track_id, track_n_sessions
+```
+
+**Status:** experimental. On sessions cut from one recording the matching recovers the same
+neurons at high precision; across days to weeks of development (drift, changing waveforms) it
+is not validated yet. Tracked units are those on shared electrodes whose waveform is stable
+between sessions: report the tracked share (`summary.json`) and do not present tracked-unit
+results as the whole population.
+
 ## 2. Feature exploration (tutorial 2)
 
 ```python

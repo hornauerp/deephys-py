@@ -172,6 +172,9 @@ class RecordingMetadata(BaseModel):
     analysis_windows: tuple[tuple[float, float], ...] | None = None
     experiment: str | None = None
     order: int | None = None
+    # Wells with the same value form one track group for unit tracking across sessions
+    # (default: same chip and well).
+    track_group: str | None = None
     extra: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -211,7 +214,8 @@ class RecordingMetadata(BaseModel):
     def _v_order(cls, value: Any) -> Any:
         return _parse_order(value)
 
-    @field_validator("condition", "treatment", "segment_label", "experiment", mode="before")
+    @field_validator("condition", "treatment", "segment_label", "experiment", "track_group",
+                     mode="before")
     @classmethod
     def _v_text(cls, value: Any) -> Any:
         return _text(value)

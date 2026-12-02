@@ -294,7 +294,18 @@ def stage_analyze(ctx: StageContext) -> dict[str, Any]:
                        highpass_hz=a.highpass_hz, max_spikes_per_unit=a.max_spikes_per_unit,
                        sparsity_radius_um=a.sparsity_radius_um,
                        seed=int_seed(ctx.config["run"].seed, ctx.well_id, "analyze"),
-                       unit_ids=unit_ids)
+                       unit_ids=unit_ids, split_half_templates=split_halves(ctx.config["run"]))
+
+
+def split_halves(run: RunConfig) -> bool:
+    """Whether analyze writes half-recording templates (on whenever tracking is enabled)."""
+    return bool(run.analyze.split_half_templates or run.tracking.enabled)
+
+
+def _analyze_params(c) -> dict[str, Any]:
+    run: RunConfig = c["run"]
+    return {**run.analyze.model_dump(mode="json"), "split_half_templates": split_halves(run),
+            "seed": run.seed}
 
 
 def stage_split(ctx: StageContext) -> dict[str, Any]:
@@ -337,7 +348,7 @@ def acquisition_stages() -> list[Stage]:
                                 "use_binary_file": c["run"].sorting.use_binary_file}),
         Stage("curate", "4", stage_curate, ("sort",), env="sorting", params=_curate_params),
         Stage("analyze", "1", stage_analyze, ("prepare", "sort", "curate"),
-              params=lambda c: {**c["run"].analyze.model_dump(mode="json"), "seed": c["run"].seed}),
+              params=_analyze_params),
         Stage("split", "2", stage_split, ("prepare", "sort", "curate"),
               params=lambda c: c["well"].get("analysis_windows") or {}),
     ]

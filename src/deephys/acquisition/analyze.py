@@ -294,6 +294,77 @@ def _analyzer_templates(analyzer: Any) -> KilosortTemplates:
     )
 
 
+HALF_MS_BEFORE = 2.0
+HALF_MS_AFTER = 2.0
+
+
+def half_templates(
+    recording: BaseRecording,
+    sorting: BaseSorting,
+    path: str | Path,
+    max_spikes_per_unit: int = 500,
+    seed: int = 0,
+    n_jobs: int = 1,
+) -> dict[str, Any]:
+    """Dense templates of each unit from the first and the second half of the recording.
+
+    UnitMatch compares units across sessions by how well a unit's two half-recording
+    averages agree with each other versus with the other session's units. The recording is
+    split at its midpoint; each half's template is the mean of up to ``max_spikes_per_unit``
+    random spikes of that half, in uV, on all channels.
+
+    Writes ``path`` (compressed npz) with ``templates`` (units, samples, channels, 2) float32
+    (NaN for a half without spikes), ``n_spikes`` (units, 2), ``unit_ids``, ``nbefore``,
+    ``fs``, ``electrode_ids``, ``xy_um`` (channels, 2) and ``duration_s``.
+
+    Returns
+    -------
+    dict
+        ``n_units``, ``n_channels`` and ``min_spikes_per_half`` (over units).
+    """
+    from spikeinterface.core import NumpySorting
+
+    from .recording import get_electrode_ids
+
+    fs = recording.get_sampling_frequency()
+    n_samples = recording.get_num_samples()
+    unit_ids = np.asarray(sorting.unit_ids)
+    sv = sorting.to_spike_vector()
+    half = (sv["sample_index"] >= n_samples // 2).astype(np.int64)
+    labels = sv["unit_index"].astype(np.int64) * 2 + half
+    counts = np.bincount(labels, minlength=2 * unit_ids.size).reshape(-1, 2)
+    try:
+        electrodes = np.asarray(get_electrode_ids(recording)).astype(np.int64)
+    except Exception:  # noqa: BLE001 - recordings without MaxWell electrode annotations
+        electrodes = np.arange(recording.get_num_channels(), dtype=np.int64)
+    n_before = int(round(HALF_MS_BEFORE * fs / 1000.0))
+    n_t = n_before + int(round(HALF_MS_AFTER * fs / 1000.0))
+    templates = np.full((unit_ids.size * 2, n_t, recording.get_num_channels()), np.nan,
+                        dtype=np.float32)
+    if sv.size:
+        split = NumpySorting.from_samples_and_labels([sv["sample_index"]], [labels], fs)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            an = create_sorting_analyzer(split, recording, sparse=False, format="memory",
+                                         return_in_uV=True)
+            an.compute("random_spikes", method="uniform", max_spikes_per_unit=max_spikes_per_unit,
+                       seed=seed)
+            an.compute("templates", ms_before=HALF_MS_BEFORE, ms_after=HALF_MS_AFTER,
+                       operators=["average"], n_jobs=n_jobs, progress_bar=False)
+        ext = an.get_extension("templates")
+        dense = np.asarray(ext.get_templates(operator="average"), dtype=np.float32)
+        if ext.nbefore != n_before or dense.shape[1] != n_t:
+            raise RuntimeError("unexpected template window")
+        templates[np.asarray(split.unit_ids, dtype=np.int64)] = dense
+    templates = templates.reshape(unit_ids.size, 2, n_t, -1).transpose(0, 2, 3, 1)
+    np.savez_compressed(
+        path, templates=templates, n_spikes=counts, unit_ids=unit_ids, nbefore=n_before, fs=fs,
+        electrode_ids=electrodes, xy_um=np.asarray(recording.get_channel_locations())[:, :2],
+        duration_s=n_samples / fs)
+    return {"n_units": int(unit_ids.size), "n_channels": int(recording.get_num_channels()),
+            "min_spikes_per_half": int(counts.min()) if counts.size else 0}
+
+
 def run_analyze(
     recording_pieces: Sequence[BaseRecording],
     sorting: BaseSorting,
@@ -307,6 +378,7 @@ def run_analyze(
     seed: int = 0,
     unit_ids: Sequence[Any] | None = None,
     n_jobs: int = 1,
+    split_half_templates: bool = False,
 ) -> dict[str, Any]:
     """Build the SortingAnalyzer of a well and the templates of the active waveform source.
 
@@ -333,12 +405,16 @@ def run_analyze(
         uV per recording unit for the Kilosort templates; default: the recording's gain.
     unit_ids
         Restrict to these units (e.g. accepted units after curation).
+    split_half_templates
+        Also write the dense templates of the first and second half of the recording
+        (``templates_halves.npz``, see :func:`half_templates`), the input of unit tracking
+        across sessions.
 
     Returns
     -------
     dict
         ``analyzer_folder``, ``waveform_source``, ``templates_file``, ``n_units``,
-        ``extensions``.
+        ``extensions``; with ``split_half_templates`` also ``halves_file`` and ``halves``.
     """
     if waveform_source not in WAVEFORM_SOURCES:
         raise ValueError(f"waveform_source must be one of {WAVEFORM_SOURCES}")
@@ -400,13 +476,20 @@ def run_analyze(
     templates.to_npz(templates_file)
 
     base = folder.parent
-    return {
+    out = {
         "analyzer_folder": _rel(analyzer_folder, base),
         "waveform_source": waveform_source,
         "templates_file": _rel(templates_file, base),
         "n_units": int(sorting.get_num_units()),
         "extensions": list(analyzer.get_loaded_extension_names()),
     }
+    if split_half_templates:
+        halves_file = folder / "templates_halves.npz"
+        logger.info("Half-recording templates of %d units", sorting.get_num_units())
+        out["halves"] = half_templates(recording, sorting, halves_file, max_spikes_per_unit,
+                                       seed=seed, n_jobs=n_jobs)
+        out["halves_file"] = _rel(halves_file, base)
+    return out
 
 
 def load_templates(well_folder: str | Path, outputs: dict[str, Any]) -> KilosortTemplates:

@@ -227,3 +227,25 @@ def test_small_data_forest_warning_and_subset_clustering(tmp_path, caplog):
     assert "can hardly split" in caplog.text
     labels = exp.cluster_units("kmeans", input="raw", n_clusters=2, query="div == 7", seed=0)
     assert labels.notna().sum() == (exp.units["div"] == 7).sum() and labels.isna().any()
+
+
+def test_tracks_add_track_id(project):
+    folder = project / "tracks" / "A_well000"
+    folder.mkdir(parents=True)
+    pd.DataFrame({"well_id": ["w1", "w1", "w3"], "unit_id": [0, 1, 0],
+                  "track_id": ["A_well000:0", "A_well000:1", "A_well000:0"],
+                  "n_sessions": [2, 1, 2]}).to_parquet(folder / "tracks.parquet")
+    (folder / "track.json").write_text(json.dumps({"status": "done",
+                                                   "outputs": {"tracks": "tracks.parquet"}}))
+    exp = Experiment.from_project(project, tracks=True)
+    u = exp.units
+    w1 = u[(u.well_id == "w1") & (u.unit_id == 0)]
+    assert (w1.track_id == "A_well000:0").all() and (w1.track_n_sessions == 2).all()
+    assert u.loc[u.well_id == "w2", "track_id"].isna().all()
+    assert "track_n_sessions" not in exp.feature_columns("unit")
+    assert "track_id" not in Experiment.from_project(project).units
+
+
+def test_tracks_without_results(project, caplog):
+    exp = Experiment.from_project(project, tracks=True)
+    assert exp.units.track_id.isna().all() and "No track results" in caplog.text

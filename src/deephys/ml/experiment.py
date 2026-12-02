@@ -15,6 +15,10 @@ Tables:
 
 ``features`` arguments take column names or feature-family names (e.g. ``"bursts"``), as
 recorded by the features stage.
+
+With ``tracks=True`` (after ``deephys track``), the unit table gets ``track_id`` (the same
+neuron across sessions of a track group) and ``track_n_sessions`` (sessions the track spans);
+units without a track result keep missing values.
 """
 
 from __future__ import annotations
@@ -34,7 +38,8 @@ log = logging.getLogger(__name__)
 
 KEY_COLUMNS = ("recording_id", "well_id", "segment_index", "window_index")
 # unit columns that describe a unit but are not features (kept out of feature matrices)
-NON_FEATURE_COLUMNS = ("x_um", "y_um")
+TRACK_COLUMNS = ("track_id", "track_n_sessions")
+NON_FEATURE_COLUMNS = ("x_um", "y_um", *TRACK_COLUMNS)
 _META_EXCLUDE = {"analysis_windows", "sort_window", "segments", "extra"}
 
 
@@ -64,8 +69,12 @@ class Experiment:
 
     # ---- construction -------------------------------------------------------------------
     @classmethod
-    def from_project(cls, root: str | Path, wells: Iterable[str] | None = None) -> Experiment:
-        """Collect the features of the wells under ``root/wells`` (all, or ``wells``)."""
+    def from_project(cls, root: str | Path, wells: Iterable[str] | None = None,
+                     tracks: bool = False) -> Experiment:
+        """Collect the features of the wells under ``root/wells`` (all, or ``wells``).
+
+        ``tracks``: add ``track_id`` and ``track_n_sessions`` from ``deephys track``.
+        """
         root = Path(root)
         wanted = set(wells) if wells is not None else None
         unit_frames, rec_frames, meta_cols = [], [], set()
@@ -120,6 +129,8 @@ class Experiment:
                         ", ".join(stale[:5]) + (" ..." if len(stale) > 5 else ""))
         units = pd.concat(unit_frames, ignore_index=True) if unit_frames else pd.DataFrame()
         recs = pd.concat(rec_frames, ignore_index=True) if rec_frames else pd.DataFrame()
+        if tracks and not units.empty:
+            units = _add_tracks(units, root)
         meta_cols = sorted(meta_cols | {"session", "chip_id", "stream_id"})
         units, recs = _numeric_metadata(units, meta_cols), _numeric_metadata(recs, meta_cols)
         return cls(_order(units, meta_cols, unit=True), _order(recs, meta_cols, unit=False), meta_cols,
@@ -582,6 +593,25 @@ def _numeric_metadata(df: pd.DataFrame, meta_cols: list[str]) -> pd.DataFrame:
         if pd.to_numeric(vals, errors="coerce").notna().all():
             df[c] = pd.to_numeric(df[c], errors="coerce")
     return df
+
+
+def _add_tracks(units: pd.DataFrame, root: Path) -> pd.DataFrame:
+    from ..tracking.project import load_tracks
+
+    t = load_tracks(root)
+    if t.empty:
+        log.warning("No track results under %s (run deephys track)", root / "tracks")
+        units = units.copy()
+        units["track_id"] = pd.Series(pd.NA, index=units.index, dtype="string")
+        units["track_n_sessions"] = pd.Series(pd.NA, index=units.index, dtype="Int64")
+        return units
+    t = t[["well_id", "unit_id", "track_id", "n_sessions"]].rename(
+        columns={"n_sessions": "track_n_sessions"})
+    t["unit_id"] = t["unit_id"].astype(units["unit_id"].dtype)
+    out = units.merge(t, on=["well_id", "unit_id"], how="left", validate="many_to_one")
+    out["track_id"] = out["track_id"].astype("string")
+    out["track_n_sessions"] = out["track_n_sessions"].astype("Int64")
+    return out
 
 
 def _order(df: pd.DataFrame, meta_cols: list[str], unit: bool) -> pd.DataFrame:

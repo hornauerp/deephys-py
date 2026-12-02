@@ -88,6 +88,8 @@ class AnalyzeConfig(_Strict):
     max_spikes_per_unit: int = Field(default=500, gt=0)
     sparsity_radius_um: float = Field(default=100.0, gt=0)
     auto_merge: bool = False
+    # Dense templates of the first and second half of the recording (templates_halves.npz),
+    # the input of unit tracking across sessions; always on with tracking.enabled.
     split_half_templates: bool = False
 
 
@@ -109,6 +111,45 @@ class FeaturesConfig(_Strict):
     families: tuple[str, ...] = ("qc", "activity", "unit_regularity", "network_regularity",
                                  "waveform", "acg", "bursts", "ccg", "sttc", "graph", "spatial", "catch22")
     params: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class TrackingConfig(_Strict):
+    """The same units across sessions of one chip and well (``deephys track``; experimental).
+
+    Wells form a track group by chip (chip ID, else wellplate ID) and stream, or by the
+    metadata column ``track_group``. Every selected pair of sessions of a group is compared by
+    template matching on the electrodes the two share (``deephys.tracking.template``), and
+    the accepted pairs are joined into tracks. Validated on sessions cut from one recording
+    only; drift and changes of the culture over days are not.
+    """
+
+    # Also run at the end of `deephys run`; turns analyze.split_half_templates on.
+    enabled: bool = False
+    # Session pairs to compare: every pair, or only neighbours in recording order.
+    pairs: Literal["all", "adjacent"] = "all"
+    max_gap_days: float | None = Field(default=None, gt=0)  # skip pairs further apart
+    # Density guard: matching is validated on dense electrode layouts only. A pair whose units
+    # have a median of fewer shared electrodes within channel_radius_um of their soma is
+    # refused ("refuse") or run and marked ("flag").
+    channel_radius_um: float = Field(default=150.0, gt=0)
+    min_shared_electrodes: float = Field(default=15.0, ge=0)
+    density_action: Literal["refuse", "flag"] = "refuse"
+    # Warn when two sessions share less than this share of the smaller layout.
+    min_electrode_overlap: float = Field(default=0.5, ge=0, le=1)
+    # Units need this many spikes in each half of their session to be compared.
+    min_spikes_per_half: int = Field(default=20, ge=1)
+    # Overrides of deephys.tracking.match.MatchParams (e.g. {"min_score": 0.7}).
+    template: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_template(self) -> TrackingConfig:
+        from ..tracking.match import MatchParams
+
+        try:
+            MatchParams(**self.template)
+        except TypeError as err:
+            raise ValueError(f"tracking.template: {err}") from err
+        return self
 
 
 class AcquisitionConfig(_Strict):
@@ -197,7 +238,8 @@ class RunnerConfig(_Strict):
     sorting_python: Path | None = None
     # "subprocess": each stage runs in its own process (isolates GPU memory and crashes);
     # "inline": in this process, for debugging and tests.
-    # "slurm": one job array per stage on a cluster (see ``slurm``).
+    # "slurm": one job array per stage on a cluster (see ``slurm``; experimental, untested on a
+    # real cluster).
     mode: Literal["subprocess", "inline", "slurm"] = "subprocess"
     slurm: SlurmConfig = SlurmConfig()
 
@@ -212,6 +254,7 @@ class RunConfig(_Strict):
     analyze: AnalyzeConfig = AnalyzeConfig()
     existing: ExistingConfig = ExistingConfig()
     features: FeaturesConfig = FeaturesConfig()
+    tracking: TrackingConfig = TrackingConfig()
     runner: RunnerConfig = RunnerConfig()
 
 
