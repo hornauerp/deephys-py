@@ -4,7 +4,10 @@ All notable changes to deephys. Versions follow [Semantic Versioning](https://se
 changes that alter results also bump the affected stage or feature-family version, so
 existing projects recompute only what changed (`docs/decisions.md`).
 
-## Unreleased
+## 0.2.0 — 2026-12-02
+
+Projects from 0.1.0 are sorted and curated again (sort stage version 3, curate 4, split 2),
+which needs the raw data.
 
 ### Changed
 - Curation merges the accepted units by default (`curation.merge`, `deephys.acquisition.merge`):
@@ -41,7 +44,6 @@ existing projects recompute only what changed (`docs/decisions.md`).
 - A fresh installation curated every well again: the curate key held the modification time of
   the Bombcell parameter file, and the bundled `mea` file is rewritten on every install. The key
   now holds the file's parsed content only (not its name, location, time or line endings).
-  Projects curated before this change are curated once more.
 - The top-level `segments` of a well's `manifest.json` was always empty; it now holds the
   segment table of the prepare stage.
 - `deephys plan` lists the stream id (e.g. `well003`) after the well id, the name `--wells`
@@ -54,8 +56,27 @@ existing projects recompute only what changed (`docs/decisions.md`).
   the run. Existing manifests shrink when the curate stage next runs.
 
 ### Added
+- Unit tracking across sessions (experimental; `deephys track <project>`, or at the end of
+  `deephys run` with `tracking.enabled`; `deephys.tracking`): the same neurons across the
+  sessions of one chip and well by template matching on the half-recording templates of each
+  session. Wells group by chip and stream, or by the new metadata column `track_group`; every
+  pair of sessions is compared on the electrodes the two share, with a threshold calibrated on
+  the similarity of neighbouring units within a session and a one-to-one assignment, and the
+  accepted pairs are joined into tracks. Pairs on sparse layouts are refused (density guard,
+  `tracking.min_shared_electrodes`). Outputs per group in `tracks/<group>/`
+  (`tracks.parquet`, `matches.parquet`, `summary.json`); `deephys track --plan` and
+  `deephys plan` (with `tracking.enabled`) list the groups, sessions and shared electrodes;
+  `Experiment.from_project(..., tracks=True)` adds `track_id` and `track_n_sessions` to the
+  unit table. Validated on sessions cut from one recording, not yet across days.
+- `analyze.split_half_templates` (on with `tracking.enabled`): analyze writes the dense
+  templates of each unit from the first and the second half of the recording
+  (`templates_halves.npz`). Off, the analyze stage key is unchanged.
 - `plan_wells` warns when files concatenated into one well share less than half of their
   electrodes (e.g. a sparse and a dense configuration).
+
+### Experimental
+- The SLURM runner (`runner.mode: slurm`) is untested on a real cluster; it now says so when
+  it starts.
 
 ## 0.1.0 — 2026-11-10
 

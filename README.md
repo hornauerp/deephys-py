@@ -4,12 +4,13 @@ Python successor of [DeePhys](https://github.com/hornauerp/DeePhys): from a raw 
 (MaxWell `.raw.h5`) to unit and network features, cell types and phenotype classification, with
 SpikeInterface, Kilosort 4 and Bombcell inside the pipeline.
 
-**Status:** 0.1.0, the first release ([`CHANGELOG.md`](CHANGELOG.md)). Acquisition, features,
+**Status:** 0.2.0 ([`CHANGELOG.md`](CHANGELOG.md)). Acquisition, features,
 connectivity, phenotyping, cell types, E/I analysis and plotting are implemented, tested against
 MATLAB DeePhys and validated on real recordings; the MATLAB DeePhys release recorded in
 [`tests/golden/SOURCE.json`](tests/golden/SOURCE.json) is the parity reference. Defaults and
 their reasons, and the known differences from MATLAB DeePhys, are in
-[`docs/decisions.md`](docs/decisions.md).
+[`docs/decisions.md`](docs/decisions.md). Unit tracking across sessions and the SLURM runner
+are experimental.
 
 Documentation: tutorials in [`docs/tutorials`](docs/tutorials) (notebooks) and a site built
 with `pip install -e ".[docs]"` and `mkdocs serve`.
@@ -32,12 +33,19 @@ deephys run <raw_path> --out <project> [--metadata meta.csv] [--config cfg.yaml]
 ```
 
 Files of one chip and well within a session (date folder) are concatenated, sorted once
-with Kilosort 4, curated with Bombcell, analysed (SortingAnalyzer, templates in µV) and split
+with Kilosort 4, curated with Bombcell (then oversplit units merged and duplicates removed), analysed (SortingAnalyzer, templates in µV) and split
 back into segments and analysis windows. Each well gets `<project>/wells/<well_id>/` with a
 `manifest.json`; reruns skip stages whose inputs and parameters are unchanged, and
 `<project>/deephys.sqlite` indexes all wells. If the analysis environment has no Kilosort,
 set `runner.sorting_python` to the sorting environment's interpreter. On a SLURM cluster,
-`runner.mode: slurm` submits one job array per stage instead (see `docs/cluster.md`).
+`runner.mode: slurm` submits one job array per stage instead (experimental, untested on a
+real cluster; see `docs/cluster.md`).
+
+The same neurons across sessions of one chip and well (experimental; see `docs/workflows.md`):
+
+```
+deephys track <project> [--plan]          # or tracking.enabled: true in the configuration
+```
 
 Existing Kilosort sortings whose raw data are not available:
 
@@ -91,7 +99,8 @@ labels on real data (feature parity, cell-type benchmark); see `validation/READM
 | `deephys.acquisition` | discover raw files, metadata, load/window/concatenate, sort, curate, analyze, split |
 | `deephys.model` | typed unit/network tables and unit links |
 | `deephys.features` | feature registry and feature families |
-| `deephys.pipeline` | stages, manifest, content-addressed cache, local and SLURM runners |
+| `deephys.pipeline` | stages, manifest, content-addressed cache, local and SLURM (experimental) runners |
+| `deephys.tracking` | the same units across sessions by template matching (`deephys track`; experimental) |
 | `deephys.ml` | normalisation, cross-validation, estimators, importance |
 | `deephys.celltype` | responders, graph, seeds, label propagation, composition, cell-type-stratified features |
 | `deephys.ei` | E/I analyses |

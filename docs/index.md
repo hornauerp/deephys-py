@@ -21,6 +21,7 @@ point `runner.sorting_python` to its interpreter.
 deephys plan <raw_path>                                   # wells found, nothing run
 deephys run <raw_path> --out <project> --metadata meta.csv
 deephys import <sorter folders> --out <project>           # existing Kilosort sortings
+deephys track <project>                                   # same units across sessions (experimental)
 ```
 
 ```python

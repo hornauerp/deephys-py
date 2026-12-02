@@ -1,5 +1,7 @@
 """SLURM runner: one job array per stage, wells as array tasks, chained per well.
 
+Experimental: covered by tests with a mocked submitter only, untested on a real cluster.
+
 ``SlurmRunner.submit`` writes each well's manifest, works out which stages still have to run
 (cache keys, as in the local runner) and submits, for every group of wells that start at the
 same stage, one array per stage. Array ``k`` of the next stage depends on array ``k`` of the
@@ -297,6 +299,8 @@ class SlurmRunner:
                  task_mode: str = "subprocess"):
         self.config = config
         self.out_root = Path(out_root).absolute()
+        log.warning("The SLURM runner is experimental (untested on a real cluster); please "
+                    "report problems")
         cfg = config.runner.slurm
         self.log_folder = (Path(cfg.log_folder) if cfg.log_folder else self.out_root / "slurm")
         self._factory = executor_factory
