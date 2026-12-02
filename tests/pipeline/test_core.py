@@ -222,3 +222,42 @@ def test_cli_config(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["curation"]["require_ks_good"] is True
     assert not math.isnan(out["analyze"]["highpass_hz"])
+
+
+def test_file_identity_with_content_hash_ignores_mtime(tmp_path):
+    import os
+
+    f = tmp_path / "x.bin"
+    f.write_bytes(b"abc")
+    first = file_identity(f, content_hash=True)
+    os.utime(f, (1_000_000, 1_000_000))
+    assert file_identity(f, content_hash=True) == first
+    assert "mtime_ns" in file_identity(f)
+
+
+def test_bombcell_params_identity_is_content_only(tmp_path):
+    """A reinstall, a copy or other line endings of the same parameter file keep the curate key."""
+    import os
+
+    from deephys.config.schema import MEA_BOMBCELL_PARAMS
+    from deephys.pipeline.workflow import _params_file_identity
+
+    text = MEA_BOMBCELL_PARAMS.read_text(encoding="utf-8")
+    copy = tmp_path / "copy.json"
+    copy.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    os.utime(copy, (1_000_000, 1_000_000))
+    assert _params_file_identity(copy) == _params_file_identity(MEA_BOMBCELL_PARAMS)
+    changed = tmp_path / "changed.json"
+    params = json.loads(text)
+    params[next(iter(params))] = "changed"
+    changed.write_text(json.dumps(params), encoding="utf-8")
+    assert _params_file_identity(changed) != _params_file_identity(MEA_BOMBCELL_PARAMS)
+
+
+def test_manifest_records_segments_of_prepare():
+    m = Manifest("w1")
+    m.start("prepare", "k")
+    table = {"segments": [{"index": 0, "start_frame": 0, "n_frames": 10}]}
+    m.finish("prepare", {"segments": table})
+    assert m.segments == table["segments"]
+    assert Manifest.from_dict(m.to_dict()).segments == table["segments"]

@@ -38,6 +38,14 @@ existing projects recompute only what changed (`docs/decisions.md`).
 - `mea` Bombcell thresholds: duplicate spikes within 0.5 ms are removed before the metrics.
 
 ### Fixed
+- A fresh installation curated every well again: the curate key held the modification time of
+  the Bombcell parameter file, and the bundled `mea` file is rewritten on every install. The key
+  now holds the file's parsed content only (not its name, location, time or line endings).
+  Projects curated before this change are curated once more.
+- The top-level `segments` of a well's `manifest.json` was always empty; it now holds the
+  segment table of the prepare stage.
+- `deephys plan` lists the stream id (e.g. `well003`) after the well id, the name `--wells`
+  selects by.
 - `removeDuplicateSpikes` in a Bombcell parameter file failed: the principal-component files
   Bombcell needs for it are now copied.
 - The curate stage recorded the Bombcell parameters after Bombcell had run, and Bombcell adds

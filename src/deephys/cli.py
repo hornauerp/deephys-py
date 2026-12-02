@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in plans:
             scan = "" if p.scan is None else \
                 f"\taxon scan: {Path(p.scan['path']).parent.name} ({p.scan['n_configurations']} configs)"
-            print(f"{p.well_id}\t{len(p.inputs)} file(s)\t" +
+            print(f"{p.well_id}\t{p.stream_id}\t{len(p.inputs)} file(s)\t" +
                   ", ".join(Path(i['path']).name for i in p.inputs) + scan)
         return 0
 

@@ -22,6 +22,7 @@ from typing import Any
 import numpy as np
 
 from ..config.schema import RunConfig
+from .hashing import stable_hash
 from .manifest import file_identity
 from .rng import int_seed
 from .stages import Stage, StageContext
@@ -348,7 +349,19 @@ def stage_split(ctx: StageContext) -> dict[str, Any]:
 
 
 def _params_file_identity(path: Path | None):
-    return None if path is None else file_identity(path, content_hash=True)
+    """Identity of a Bombcell parameter file for the curate key: its parsed content only.
+
+    Name, location, modification time and line endings do not count, so a fresh installation
+    (the bundled ``mea`` file is rewritten on every install) or a copied project does not
+    curate again.
+    """
+    if path is None:
+        return None
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        return {"content": stable_hash(json.loads(text), length=32)}
+    except ValueError:
+        return {"content": stable_hash(text.replace("\r\n", "\n"), length=32)}
 
 
 def acquisition_stages() -> list[Stage]:

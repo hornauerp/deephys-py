@@ -38,17 +38,16 @@ def file_identity(path: str | Path, content_hash: bool = False,
                   extra: dict[str, Any] | None = None) -> dict[str, Any]:
     """Identity of an input file for cache keys.
 
-    Path, size and modification time by default; ``extra`` takes header attributes (e.g. the
+    Name, size and modification time by default; ``extra`` takes header attributes (e.g. the
     h5 recording metadata). A full SHA-256 of the content is optional because raw files are
-    many GB.
+    many GB; with it, the modification time is left out (a copy of the same file is the same
+    input).
     """
     p = Path(path)
     st = p.stat()
-    ident: dict[str, Any] = {
-        "name": p.name,
-        "size": st.st_size,
-        "mtime_ns": st.st_mtime_ns,
-    }
+    ident: dict[str, Any] = {"name": p.name, "size": st.st_size}
+    if not content_hash:
+        ident["mtime_ns"] = st.st_mtime_ns
     if extra:
         ident["header"] = extra
     if content_hash:
@@ -203,6 +202,9 @@ class Manifest:
         rec.finished = _now()
         rec.outputs = outputs or {}
         rec.error = None
+        table = rec.outputs.get("segments")
+        if isinstance(table, dict) and "segments" in table:  # prepare (raw or import)
+            self.segments = list(table["segments"])
 
     def fail(self, stage: str, error: BaseException | str) -> None:
         rec = self.stages.setdefault(stage, StageRecord())
