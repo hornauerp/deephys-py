@@ -37,6 +37,62 @@ features:
       n_surrogates: 20
 ```
 
+### Axon scans of the same wells
+
+With the `axon` extra (axon_tracking, installed in both environments) and
+
+```yaml
+scans:
+  enabled: true
+  search_path: "<folder with the AxonTracking runs>"  # only if not under the raw path
+```
+
+every network well is paired with the axon scan of the same chip and well recorded within
+`scans.max_gap_h` hours, and four more stages run for it:
+
+- `scan_sort`: Kilosort 4 on the electrodes recorded in every configuration of the scan;
+- `scan_units`: unit QC and footprints on all electrodes of the scan (deconvolved, with the
+  network units as extra regressors, and null footprints for thresholds);
+- `match`: which network unit is which scan unit, by template similarity on the network
+  electrodes. Units whose soma is far from the scan's fixed electrodes cannot be sorted in
+  the scan and are classed `off_fixed`;
+- `axon_features`: footprint features of every scan unit (family `axon_footprint`:
+  signal electrodes and area, reach, latency spread, AIS offset, anisotropy;
+  `deephys.axon.footprint`), joined to the matched network units. With
+  `scans.footprint.velocity: tree` (off by default while the reconstruction method is
+  provisional), conduction velocity is measured along the axon reconstructed by axon_tracking
+  (`deephys.axon.tree`: `AxonTreeCable`, `AxonConductionDelay`, `AxonSlowness`,
+  `AxonConductionVelocity`), and only for trees of at least `velocity_min_cable_mm` (0.5 mm)
+  whose latency spans at least `velocity_min_delay_ms` (1 ms); `scans.footprint.tree`
+  overrides the reconstruction settings. Signal
+  electrodes are those whose trough exceeds a per-unit threshold: the level its null footprint
+  reaches on `null_false_electrodes` (1) electrodes by chance, with the noise of an average of
+  `spike_budget` spikes, so that units with many spikes do not get larger footprints.
+  Overrides go to `scans.footprint`. These features are a first version and not yet validated:
+  on real scans most electrodes carry few spikes, and reach is dominated by scattered
+  electrodes away from the soma. The tree velocity is plausible on real scans but ranks
+  units only moderately well against simulated ground truth, and its reconstruction settings
+  are provisional.
+
+`Experiment.from_project` adds these columns to the unit table (with `axon_match_class`,
+`axon_match_score` and the scan QC columns `Scan*`, which are no features). Without a
+selection the footprint features are left out of the default feature columns, since most
+units have none. `axon=` keeps only units with axon features, in every table derived from the
+experiment:
+
+```python
+exp = Experiment.from_project("<project>", axon="with_axon")   # or exp.select_axon("with_axon")
+exp.axon_counts                       # units per recording before / after the selection
+X, _, _ = exp.matrix("recording", features=["axon_footprint", "activity"], unit_summary=["median"])
+# unit summaries of the selection are named <feature>_median@axon; network features
+# (bursts, STTC graph) stay those of all units
+```
+
+`"with_axon"` keeps units of match class `template` whose scan footprint passes the QC (soma
+SNR, spike budget); a list of match classes selects by class only. Recordings with fewer than
+`min_units` (10) selected units are dropped with a warning. `"confirmed"` (spike-level
+confirmation of the matches) is not available yet.
+
 Keep different electrode layouts of one session (e.g. a sparse and a dense network
 configuration) as separate wells with the metadata `experiment` column; `deephys plan`
 warns when files of one well share few electrodes.
