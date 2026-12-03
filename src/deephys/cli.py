@@ -5,6 +5,9 @@
 ``deephys run``     raw recording(s) to split, curated sortings with analyzers
 ``deephys import``  existing Kilosort sortings (no raw data) to the same outputs, with
                     Kilosort templates instead of an analyzer
+``deephys track``   the same units across sessions of one chip and well (template matching,
+                    experimental), for the wells of a project; also run at the end of
+                    ``deephys run`` with ``tracking.enabled``
 """
 
 from __future__ import annotations
@@ -16,9 +19,7 @@ import sys
 from pathlib import Path
 
 from .config.schema import PRESETS, dump_config, load_config
-from .pipeline.workflow import SCAN_STAGE_ORDER, STAGE_ORDER
-
-RUN_STAGES = STAGE_ORDER + SCAN_STAGE_ORDER  # scan stages only with scans.enabled
+from .pipeline.workflow import STAGE_ORDER
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -41,9 +42,9 @@ def _parser() -> argparse.ArgumentParser:
                        help="only these wells: stream ids (e.g. well000) or well ids, globs allowed")
         if name == "run":
             r.add_argument("--out", required=True, help="project root for all outputs")
-            r.add_argument("--from", dest="start_from", choices=RUN_STAGES,
-                           help="rerun this stage, the later ones and those that depend on it")
-            r.add_argument("--stop-after", choices=RUN_STAGES)
+            r.add_argument("--from", dest="start_from", choices=STAGE_ORDER,
+                           help="rerun this stage and all later ones")
+            r.add_argument("--stop-after", choices=STAGE_ORDER)
             r.add_argument("--sorter-folder",
                            help="existing Kilosort output to use instead of sorting (one well)")
             r.add_argument("--inline", action="store_true",
@@ -63,7 +64,26 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--inline", action="store_true", help="run stages in this process")
     i.add_argument("--wait", action="store_true",
                    help="slurm mode: block until all jobs ended and report per well")
+
+    t = sub.add_parser("track", help="the same units across sessions (experimental)")
+    t.add_argument("out", help="project root (as --out of deephys run)")
+    t.add_argument("--config", help="YAML configuration file")
+    t.add_argument("--preset", choices=sorted(PRESETS))
+    t.add_argument("--groups", nargs="+", metavar="GROUP", help="only these track groups")
+    t.add_argument("--plan", action="store_true",
+                   help="list the track groups, sessions and electrode overlap, run nothing")
+    t.add_argument("--force", action="store_true", help="rerun groups that are current")
     return p
+
+
+def _track(root, config, groups=None, force=False) -> int:
+    from .tracking import run_tracking
+
+    results = run_tracking(root, config, groups=groups, force=force)
+    json.dump({g: {"status": r.status, **({"detail": r.detail} if r.detail else {})}
+               for g, r in results.items()}, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 1 if any(r.status == "failed" for r in results.values()) else 0
 
 
 def _run_plans(args, config, plans, sorter_folders=None) -> int:
@@ -80,6 +100,9 @@ def _run_plans(args, config, plans, sorter_folders=None) -> int:
             sorter_folders=sorter_folders)
         logging.getLogger(__name__).info("Submitted jobs: %s", submission.job_ids())
         if not args.wait:
+            if config.tracking.enabled:
+                logging.getLogger(__name__).info(
+                    "tracking.enabled: run `deephys track %s` once the jobs have ended", args.out)
             json.dump({"jobs": submission.job_ids(), "not_submitted": submission.skipped},
                       sys.stdout, indent=2)
             sys.stdout.write("\n")
@@ -92,7 +115,10 @@ def _run_plans(args, config, plans, sorter_folders=None) -> int:
     summary = summarize(results)
     json.dump(summary, sys.stdout, indent=2)
     sys.stdout.write("\n")
-    return 1 if any("failed" in s for s in summary.values()) else 0
+    code = 1 if any("failed" in s for s in summary.values()) else 0
+    if config.tracking.enabled:  # after the wells (slurm: only with --wait, see above)
+        code = max(code, _track(args.out, config))
+    return code
 
 
 def _check_out(out: Path, raw_path: str, sorter_folder: str | None) -> None:
@@ -143,6 +169,18 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write("\n")
         return 0
 
+    if args.command == "track":
+        if args.plan:
+            from .tracking import collect_sessions, describe_groups
+
+            sessions, left_out = collect_sessions(args.out)
+            for line in describe_groups(sessions, config):
+                print(line)
+            for w in left_out:
+                print(f"not tracked: {w}")
+            return 0
+        return _track(args.out, config, args.groups, args.force)
+
     if args.command == "import":
         from .pipeline.workflow import plan_existing
 
@@ -167,10 +205,14 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"No wells match {args.wells}")
     if args.command == "plan":
         for p in plans:
-            scan = "" if p.scan is None else \
-                f"\taxon scan: {Path(p.scan['path']).parent.name} ({p.scan['n_configurations']} configs)"
             print(f"{p.well_id}\t{p.stream_id}\t{len(p.inputs)} file(s)\t" +
-                  ", ".join(Path(i['path']).name for i in p.inputs) + scan)
+                  ", ".join(Path(i['path']).name for i in p.inputs))
+        if config.tracking.enabled:
+            from .tracking.project import describe_groups, session_from_plan
+
+            sessions = [s for s in map(session_from_plan, plans) if s is not None]
+            for line in describe_groups(sessions, config):
+                print(line)
         return 0
 
     _check_out(Path(args.out), args.raw_path, args.sorter_folder)

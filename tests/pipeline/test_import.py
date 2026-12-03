@@ -84,6 +84,16 @@ def test_plan_existing_metadata_rows(data, tmp_path):
     assert plan.analysis_windows == {2: [(0.0, 1.0), (1.0, 2.0)]}
 
 
+def test_plan_existing_keeps_extra_columns_on_segment_folders(data, tmp_path):
+    # Extra columns of the sorting's row reach every segment; a segment row adds its own
+    root, s = data
+    meta = tmp_path / "meta.csv"
+    meta.write_text("file,well,cell_type,dose\nsorter_output,0,pure E,\nsegment_1,0,,1\n")
+    plan = plan_existing(root, _config(), meta)[0]
+    assert [m["extra"]["cell_type"] for m in plan.metadata] == ["pure E"] * 3
+    assert [m["extra"].get("dose") for m in plan.metadata] == [None, "1", None]
+
+
 def test_plan_existing_segments_column(data, tmp_path):
     root, s = data
     meta = tmp_path / "meta.csv"

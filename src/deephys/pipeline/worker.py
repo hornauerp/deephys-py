@@ -22,14 +22,14 @@ from pathlib import Path
 from ..config.schema import RunConfig
 from .manifest import Manifest
 from .stages import StageContext
-from .workflow import stages_for
+from .workflow import get_stages
 
 
 def run_stage(folder: Path, stage_name: str) -> dict:
     manifest = Manifest.load(folder)
     config = {"run": RunConfig.model_validate(manifest.config["run"]),
               "well": manifest.config.get("well", {})}
-    stage = next(s for s in stages_for(config["well"]) if s.name == stage_name)
+    stage = next(s for s in get_stages(config["well"].get("workflow", "raw")) if s.name == stage_name)
     upstream = {}
     for dep in stage.depends_on:
         rec = manifest.stages.get(dep)

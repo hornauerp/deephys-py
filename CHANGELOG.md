@@ -6,6 +6,32 @@ existing projects recompute only what changed (`docs/decisions.md`).
 
 ## Unreleased
 
+### Added
+- Cell types from metadata labels: `assemble_inputs` takes `label_column` / `label_values`
+  (pure E and pure I cultures) or `unit_labels` (single units), and the dose column becomes
+  optional. `run_celltype(source=...)` seeds the graph from the drug response, the labels or
+  both, checks that each class has enough units and cultures, refuses normalisation groups
+  that hold only one labelled class, and reports a leave-one-culture-out check
+  (`CellTypeResult.label_check`). Metadata columns that separate labelled from other
+  cultures are noted in `CellTypeInputs.notes`: columns in which the E- and the I-labelled
+  cultures never share a value (e.g. all pure E cultures on one plate and all pure I cultures
+  on another), and columns in which the labelled cultures differ from all others; columns
+  that restate the label and identifiers with one value per culture are not reported.
+- Tutorial 4 covers both sources of ground truth (`LABEL_SOURCE`: drug response, metadata
+  labels or both), with the confound notes and the leave-one-culture-out check, and identifies
+  cultures by chip, stream and plating date (multi-well plates).
+- Example metadata tables for common designs in `docs/examples` (raw runs, imports, drug
+  doses, cell-type labels), with a guide to the columns and how rows find recordings.
+
+### Fixed
+- Imported sortings with segment folders kept only the segment rows' extra metadata
+  columns; an empty segment lookup dropped the sorting's own (e.g. a culture's cell type).
+
+## 0.2.0 — 2026-12-02
+
+Projects from 0.1.0 are sorted and curated again (sort stage version 3, curate 4, split 2),
+which needs the raw data.
+
 ### Changed
 - Curation merges the accepted units by default (`curation.merge`, `deephys.acquisition.merge`):
   oversplit units are joined (SpikeInterface `compute_merge_unit_groups`, preset
@@ -16,11 +42,11 @@ existing projects recompute only what changed (`docs/decisions.md`).
   spikes within 0.3 ms after its previous spike (double detections) are dropped
   (`curation.duplicate_censor_ms`), also with merging switched off. `duplicate_threshold: 0.8`
   removes duplicates more conservatively (e.g. when only few units are present to begin with).
-  A merged unit keeps the id of its member with the most spikes; `unit_types.tsv` gains `merged_into` and `redundant`, and `accepted` marks the units
-  that remain. Analyze, split and features read the sorting with these merges applied. Curate
-  stage version 4 and split version 2: existing projects are curated again. Imported sortings
-  are not merged. Duplicates of a unit made two units look alike that are one neuron, and they
-  raise the null of the axon-scan matching.
+  A merged unit keeps the id of its member with the most spikes; `unit_types.tsv` gains
+  `merged_into` and `redundant`, and `accepted` marks the units that remain. Analyze, split
+  and features read the sorting with these merges applied. Curate stage version 4 and split
+  version 2: existing projects are curated again. Imported sortings are not merged.
+  Duplicates counted one neuron twice (in rates, connectivity and unit tracking).
 - Curation: the Bombcell thresholds for MEA cultures (Table S1 of the 2026 cell-type paper,
   with duplicate-spike removal) are the default (`curation.bombcell_params: mea`); the
   preset `bombcell_defaults` restores Bombcell's own thresholds, and `mea_bombcell` now equals
@@ -41,7 +67,6 @@ existing projects recompute only what changed (`docs/decisions.md`).
 - A fresh installation curated every well again: the curate key held the modification time of
   the Bombcell parameter file, and the bundled `mea` file is rewritten on every install. The key
   now holds the file's parsed content only (not its name, location, time or line endings).
-  Projects curated before this change are curated once more.
 - The top-level `segments` of a well's `manifest.json` was always empty; it now holds the
   segment table of the prepare stage.
 - `deephys plan` lists the stream id (e.g. `well003`) after the well id, the name `--wells`
@@ -53,34 +78,28 @@ existing projects recompute only what changed (`docs/decisions.md`).
   hundreds of MB and were rewritten at every stage. The parameters are now recorded before
   the run. Existing manifests shrink when the curate stage next runs.
 
-### Axon scans (`axon` extra, `scans.enabled`)
-
-- Network wells pair with the axon scan of the same chip and well recorded within
-  `scans.max_gap_h` (default 24 h); `scans.search_path` looks for scans outside the raw path.
-  `deephys plan` lists the paired scan.
-- New stages `scan_sort` (Kilosort 4 on the scan's fixed electrodes, GPU), `scan_units`
-  (unit QC and sparse footprints with null footprints, axon_tracking's `ScanUnits` format; the
-  network units serve as extra regressors) and `match` (network unit ↔ scan unit by template,
-  with a per-well null from neighbouring units; match classes `template`, `ambiguous`,
-  `unmatched`, `off_fixed`).
-- Stage `axon_features`: footprint features of the scan units (`deephys.axon.footprint`,
-  family `axon_footprint`), joined to the matched network units. Signal electrodes need a trough
-  above a per-unit threshold calibrated on the unit's null footprint (`threshold="null"`) and
-  a spike budget; the features are a first version, not yet validated on real data.
-  Conduction velocity can be measured along the axon that axon_tracking reconstructs
-  (`scans.footprint.velocity: tree`, off by default while the reconstruction method is
-  provisional; `deephys.axon.tree`; columns `AxonTreeCable`, `AxonConductionDelay`, `AxonSlowness`,
-  `AxonConductionVelocity`, with QC columns `ScanTreeResidualSD` and `ScanTipCensoredShare`),
-  only for trees of at least 0.5 mm with a latency span of at least 1 ms. A fit of distance
-  against latency over all signal electrodes (the first version) had no slope on real scans,
-  where most signal electrodes lie off the axon.
-- `Experiment` reads the axon features into the unit table; `axon="with_axon"` (or
-  `select_axon`) keeps only units with axon features in all derived tables, with unit
-  summaries named `<feature>_<stat>@axon` and the units kept per recording in `axon_counts`.
-- Stages belong to a branch: `--from <stage>` forces the later stages of its own branch and
-  the stages that depend on it, so `--from features` no longer reruns the scan stages.
+### Added
+- Unit tracking across sessions (experimental; `deephys track <project>`, or at the end of
+  `deephys run` with `tracking.enabled`; `deephys.tracking`): the same neurons across the
+  sessions of one chip and well by template matching on the half-recording templates of each
+  session. Wells group by chip and stream, or by the new metadata column `track_group`; every
+  pair of sessions is compared on the electrodes the two share, with a threshold calibrated on
+  the similarity of neighbouring units within a session and a one-to-one assignment, and the
+  accepted pairs are joined into tracks. Pairs on sparse layouts are refused (density guard,
+  `tracking.min_shared_electrodes`). Outputs per group in `tracks/<group>/`
+  (`tracks.parquet`, `matches.parquet`, `summary.json`); `deephys track --plan` and
+  `deephys plan` (with `tracking.enabled`) list the groups, sessions and shared electrodes;
+  `Experiment.from_project(..., tracks=True)` adds `track_id` and `track_n_sessions` to the
+  unit table. Validated on sessions cut from one recording, not yet across days.
+- `analyze.split_half_templates` (on with `tracking.enabled`): analyze writes the dense
+  templates of each unit from the first and the second half of the recording
+  (`templates_halves.npz`). Off, the analyze stage key is unchanged.
 - `plan_wells` warns when files concatenated into one well share less than half of their
   electrodes (e.g. a sparse and a dense configuration).
+
+### Experimental
+- The SLURM runner (`runner.mode: slurm`) is untested on a real cluster; it now says so when
+  it starts.
 
 ## 0.1.0 — 2026-11-10
 

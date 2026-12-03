@@ -21,6 +21,7 @@ point `runner.sorting_python` to its interpreter.
 deephys plan <raw_path>                                   # wells found, nothing run
 deephys run <raw_path> --out <project> --metadata meta.csv
 deephys import <sorter folders> --out <project>           # existing Kilosort sortings
+deephys track <project>                                   # same units across sessions (experimental)
 ```
 
 ```python
@@ -37,5 +38,6 @@ reruns skip stages whose inputs, parameters and versions are unchanged.
 
 - [Workflows](workflows.md): the analyses of the MATLAB tutorials in deephys.
 - [Tutorials](tutorials/index.md): notebooks from a raw recording to results.
+- [Example metadata](examples/README.md): metadata tables for common experimental designs.
 - [Decisions](decisions.md): defaults, their reasons and the differences from MATLAB DeePhys.
 - [API reference](api/config.md).

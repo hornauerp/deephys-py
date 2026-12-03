@@ -1,0 +1,7 @@
+chip_id,well,plating_date,cell_type,condition
+30001,well000,2025-03-04,pure E,glutamatergic only
+30001,well001,2025-03-04,pure E,glutamatergic only
+30001,well002,2025-03-04,pure I,GABAergic only
+30001,well003,2025-03-04,pure I,GABAergic only
+30001,well004,2025-03-04,mixed,co-culture
+30001,well005,2025-03-04,mixed,co-culture

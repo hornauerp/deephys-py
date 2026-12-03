@@ -37,65 +37,65 @@ features:
       n_surrogates: 20
 ```
 
-### Axon scans of the same wells
-
-With the `axon` extra (axon_tracking, installed in both environments) and
-
-```yaml
-scans:
-  enabled: true
-  search_path: "<folder with the AxonTracking runs>"  # only if not under the raw path
-```
-
-every network well is paired with the axon scan of the same chip and well recorded within
-`scans.max_gap_h` hours, and four more stages run for it:
-
-- `scan_sort`: Kilosort 4 on the electrodes recorded in every configuration of the scan;
-- `scan_units`: unit QC and footprints on all electrodes of the scan (deconvolved, with the
-  network units as extra regressors, and null footprints for thresholds);
-- `match`: which network unit is which scan unit, by template similarity on the network
-  electrodes. Units whose soma is far from the scan's fixed electrodes cannot be sorted in
-  the scan and are classed `off_fixed`;
-- `axon_features`: footprint features of every scan unit (family `axon_footprint`:
-  signal electrodes and area, reach, latency spread, AIS offset, anisotropy;
-  `deephys.axon.footprint`), joined to the matched network units. With
-  `scans.footprint.velocity: tree` (off by default while the reconstruction method is
-  provisional), conduction velocity is measured along the axon reconstructed by axon_tracking
-  (`deephys.axon.tree`: `AxonTreeCable`, `AxonConductionDelay`, `AxonSlowness`,
-  `AxonConductionVelocity`), and only for trees of at least `velocity_min_cable_mm` (0.5 mm)
-  whose latency spans at least `velocity_min_delay_ms` (1 ms); `scans.footprint.tree`
-  overrides the reconstruction settings. Signal
-  electrodes are those whose trough exceeds a per-unit threshold: the level its null footprint
-  reaches on `null_false_electrodes` (1) electrodes by chance, with the noise of an average of
-  `spike_budget` spikes, so that units with many spikes do not get larger footprints.
-  Overrides go to `scans.footprint`. These features are a first version and not yet validated:
-  on real scans most electrodes carry few spikes, and reach is dominated by scattered
-  electrodes away from the soma. The tree velocity is plausible on real scans but ranks
-  units only moderately well against simulated ground truth, and its reconstruction settings
-  are provisional.
-
-`Experiment.from_project` adds these columns to the unit table (with `axon_match_class`,
-`axon_match_score` and the scan QC columns `Scan*`, which are no features). Without a
-selection the footprint features are left out of the default feature columns, since most
-units have none. `axon=` keeps only units with axon features, in every table derived from the
-experiment:
-
-```python
-exp = Experiment.from_project("<project>", axon="with_axon")   # or exp.select_axon("with_axon")
-exp.axon_counts                       # units per recording before / after the selection
-X, _, _ = exp.matrix("recording", features=["axon_footprint", "activity"], unit_summary=["median"])
-# unit summaries of the selection are named <feature>_median@axon; network features
-# (bursts, STTC graph) stay those of all units
-```
-
-`"with_axon"` keeps units of match class `template` whose scan footprint passes the QC (soma
-SNR, spike budget); a list of match classes selects by class only. Recordings with fewer than
-`min_units` (10) selected units are dropped with a warning. `"confirmed"` (spike-level
-confirmation of the matches) is not available yet.
-
 Keep different electrode layouts of one session (e.g. a sparse and a dense network
 configuration) as separate wells with the metadata `experiment` column; `deephys plan`
 warns when files of one well share few electrodes.
+
+### Tracking units across sessions (experimental)
+
+With
+
+```yaml
+tracking:
+  enabled: true
+```
+
+analyze also writes the dense templates of the first and the second half of each well's
+recording (`analyze/templates_halves.npz`, all channels, µV, from the merged and
+deduplicated accepted units; switching tracking on therefore reruns analyze, which reads the
+raw data), and at the end of `deephys run` the `track` step follows the same neurons across
+the wells of a chip and well by template matching. `deephys track <project>` runs it on its
+own, e.g. after adding a session; `deephys track <project> --plan` and `deephys plan` (with
+`tracking.enabled`) list the track groups, their sessions in recording order, the gaps
+between them and the electrodes each pair of sessions shares.
+
+- **Groups:** all wells with the same chip (chip ID, else wellplate ID) and stream, in
+  recording-time order. The metadata column `track_group` overrides this (wells with the same
+  value form a group). Different electrode layouts of one day are separate wells (metadata
+  `experiment`) and then members of the same group. Imported sortings are not tracked: they
+  have no raw data for the half-recording templates.
+- **Pairs:** every pair of sessions of a group (`tracking.pairs: adjacent` and
+  `tracking.max_gap_days` limit them), on the electrodes the two share. Units whose soma
+  (largest peak-to-peak electrode) is not on them are left out and reported
+  (`on_common_set`); units need `tracking.min_spikes_per_half` (20) spikes in each half.
+- **Matching** (`deephys.tracking.template`): candidates are units whose somata are at most
+  35 µm apart; their score is the cosine similarity of the two templates on the shared
+  electrodes within 100 µm of the soma, at the best lag. The threshold is the larger of 0.6
+  and the 95th percentile of the scores between *different* units with nearby somata within
+  one session, so it adapts to the layout and the culture without labels. Accepted pairs
+  (soma amplitudes within a factor of 2) are assigned one-to-one, and across the sessions of a
+  group joined into tracks in order of decreasing score, never two units of one session in a
+  track. `tracking.template` overrides these settings (`deephys.tracking.match.MatchParams`).
+- **Density guard:** matching is validated on dense electrode layouts only. A pair whose
+  units have a median of fewer than `tracking.min_shared_electrodes` (15) shared electrodes
+  within 150 µm of their soma is refused (`density_action: flag` runs and marks it instead).
+
+Outputs in `<project>/tracks/<group>/`: `tracks.parquet` (one row per unit and session:
+`track_id`, session, start time, DIV, `n_sessions` of the track, `on_common_set`,
+`halves_ok`), `matches.parquet` (candidate pairs with `template_score`, `template_match` and
+`same_track`) and `summary.json` (per pair: units compared, matches, matched fraction,
+threshold, electrode overlap and density). A group reruns when a member's analyze stage or the
+tracking settings change.
+
+```python
+exp = Experiment.from_project("<project>", tracks=True)   # unit table + track_id, track_n_sessions
+```
+
+**Status:** experimental. On sessions cut from one recording the matching recovers the same
+neurons at high precision; across days to weeks of development (drift, changing waveforms) it
+is not validated yet. Tracked units are those on shared electrodes whose waveform is stable
+between sessions: report the tracked share (`summary.json`) and do not present tracked-unit
+results as the whole population.
 
 ## 2. Feature exploration (tutorial 2)
 
@@ -153,6 +153,31 @@ inputs = assemble_inputs("<project>", "concentration",
 result = run_celltype(inputs, candidate_cultures=[...])   # cultures whose units may seed
 result.units[["label", "p_inhibitory", "seed", "label_composition"]]
 ```
+
+Without a drug response, metadata labels seed the graph instead: pure excitatory and pure
+inhibitory cultures named in a metadata column, or a per-unit table (e.g. from
+optotagging). Labelled cultures must not be z-scored on their own, so assemble with
+`norm_column=None` or a grouping that mixes them with other cultures:
+
+```python
+inputs = assemble_inputs("<project>", label_column="cell_type",
+                         label_values={"pure E": "E", "pure I": "I"}, norm_column=None)
+result = run_celltype(inputs)          # source "metadata"; "both" when doses are given too
+result.label_check                     # leave-one-culture-out agreement per labelled culture
+inputs.notes                           # metadata columns that separate labelled cultures
+```
+
+Values that already name a type ("E", "I", "excitatory", "inhibitory", 1, 2) need no
+`label_values`; other values (e.g. "mixed") leave a culture to be labelled. `unit_labels`
+(a Series keyed `"well:unit"`, or a table with `well_id`, `unit_id`, `label`) labels single
+units and overrides the column. At least `CellTypeParams.min_label_units` (20) labelled
+units of each class from `min_label_cultures` (2) cultures are needed. The composition
+estimate uses every labelled unit, as in the paper's pure-culture training set; with
+both sources it keeps the responders' seed-based estimate. `label_check` trains on the
+other cultures' labelled units and reports how many of a held-out culture's units the
+graph reaches and how many it labels correctly; a low agreement points to a culture
+effect (plate, batch, DIV) rather than a cell-type effect, which `inputs.notes` may
+explain.
 
 Cell-type-stratified recording features (MATLAB `computeCellTypeFeatures`) join the
 phenotyping tables as feature groups:

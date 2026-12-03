@@ -289,3 +289,40 @@ def test_auto_source_prefers_analyzer_and_falls_back(tmp_path, monkeypatch):
                                rtol=1e-5)
     with pytest.raises(RuntimeError, match="no templates"):  # nothing to fall back to
         an.run_analyze(pieces, sorting, tmp_path / "c" / "analyze", max_spikes_per_unit=50)
+
+
+# ------------------------------------------------------------------ half-recording templates
+
+
+def test_half_templates_split_at_midpoint(tmp_path):
+    rec, pieces, sorting = _ground_truth(gain=2.0)
+    filt = an.filtered_concatenation(pieces)
+    out = an.run_analyze(pieces, sorting, tmp_path / "w" / "analyze", waveform_source="analyzer",
+                         max_spikes_per_unit=10_000, split_half_templates=True)
+    assert out["halves_file"] == "analyze/templates_halves.npz"
+    json.dumps(out)
+    with np.load(tmp_path / "w" / out["halves_file"]) as z:
+        t, n_spikes, ids, nbefore = z["templates"], z["n_spikes"], z["unit_ids"], int(z["nbefore"])
+        assert z["xy_um"].shape == (8, 2) and z["electrode_ids"].shape == (8,)
+        assert float(z["fs"]) == FS
+    assert t.shape == (4, 80, 8, 2) and t.dtype == np.float32 and nbefore == 40
+    mid = rec.get_num_samples() // 2
+    for k, u in enumerate(sorting.unit_ids):
+        st = sorting.get_unit_spike_train(u)
+        assert n_spikes[k].tolist() == [int((st < mid).sum()), int((st >= mid).sum())]
+    # all spikes used: the spike-count-weighted halves give the full template
+    full = an.load_templates(tmp_path / "w", out).templates_uv
+    weighted = (t * n_spikes[:, None, None, :]).sum(axis=3) / n_spikes.sum(axis=1)[:, None, None]
+    assert full.shape[1] == 60  # analyzer window: 1 ms before, 2 ms after
+    np.testing.assert_allclose(weighted[:, 20:80], full, rtol=0, atol=1e-3)
+    assert ids.tolist() == list(sorting.unit_ids)
+    assert out["halves"]["min_spikes_per_half"] == n_spikes.min() > 0
+
+    # a unit without spikes in the second half gets NaN there
+    first = sc.NumpySorting.from_unit_dict(
+        [{0: np.array([1000, 5000, 20000]), 1: np.array([2000, mid + 100])}], FS)
+    info = an.half_templates(filt, first, tmp_path / "h.npz", max_spikes_per_unit=10)
+    assert info["min_spikes_per_half"] == 0
+    with np.load(tmp_path / "h.npz") as z:
+        assert np.isnan(z["templates"][0, :, :, 1]).all() and np.isfinite(z["templates"][0, :, :, 0]).all()
+        assert np.isfinite(z["templates"][1]).all()

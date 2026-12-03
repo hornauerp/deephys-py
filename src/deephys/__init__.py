@@ -1,3 +1,3 @@
 """deephys: raw HD-MEA recordings to features, cell types and phenotypes."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
